@@ -17,15 +17,17 @@ Tempo sugerido: **12 a 15 minutos** + perguntas. Os dois apresentam. A demonstra
 
 | Slides | Quem | Conteúdo |
 |---|---|---|
-| 1–2 Capa e roteiro | Wilia | Abertura, equipe, tema e visão geral |
-| 3–4 Problema e ética | Daniel | Fronteira de confiança; ética e legalidade |
-| 5–6 Loja Lab e as 4 falhas | Wilia | As duas versões; tabela das falhas (CWE/OWASP) |
-| 7 C1 (demo) | Daniel | Preço em campo oculto |
-| 8 C2 (demo) | Wilia | Quantidade negativa |
-| 9 C3 (demo) | Daniel | Pedido de outro cliente (IDOR) |
-| 10 C4 (demo) | Wilia | Cliente vira administrador |
-| 11–12 Resultados e proteção | Daniel | Síntese e medidas de correção |
-| 13–14 Conclusão e perguntas | Wilia + Daniel | Princípio central; abrir para perguntas |
+| 1–3 Capa, índice e introdução | Wilia | Abertura, equipe, tema e visão geral |
+| 4–5 Problema e ética | Daniel | Fronteira de confiança; ética e legalidade |
+| 6–8 Loja Lab, laboratório e as 4 falhas | Wilia | As duas versões; diagrama do laboratório; tabela das falhas (CWE/OWASP) |
+| 9–11 C1 (demo + prints) | Daniel | Preço em campo oculto |
+| 12–14 C2 (demo + prints) | Wilia | Quantidade negativa |
+| 15–17 C3 (demo + prints) | Daniel | Pedido de outro cliente (IDOR) |
+| 18–20 C4 (demo + prints) | Wilia | Cliente vira administrador |
+| 21–22 Resultados e proteção | Daniel | Síntese e medidas de correção |
+| 23–24 Conclusão e perguntas | Wilia + Daniel | Princípio central; abrir para perguntas |
+
+Cada cenário tem dois slides de prints logo depois do slide explicativo: um da **versão vulnerável** e outro da **versão segura**. Se a demo ao vivo funcionar, passe por eles rapidamente; se falhar, explique o ataque pelos prints.
 
 ## Roteiro de cada demonstração
 
