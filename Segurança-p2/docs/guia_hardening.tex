@@ -1,0 +1,628 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\lstset{
+  language=bash,
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  showstringspaces=false,
+  literate={á}{{\'a}}1 {à}{{\`a}}1 {â}{{\^a}}1 {ã}{{\~a}}1
+           {é}{{\'e}}1 {ê}{{\^e}}1 {í}{{\'i}}1 {ó}{{\'o}}1
+           {ô}{{\^o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c c}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1
+           {Ú}{{\'U}}1 {Ç}{{\c C}}1 {Ã}{{\~A}}1 {Õ}{{\~O}}1
+}
+
+\newcommand{\cuidado}[1]{\textbf{\textcolor{red}{Cuidado:}} #1}
+\newcommand{\naoaplica}[1]{\textbf{Quando marcar ``Não se aplica'':} #1}
+\newcommand{\criticidade}[1]{\textbf{Criticidade sugerida:} #1}
+
+\title{Guia de Hardening -- Atividade prática de 07/12\\
+\large Roteiro de bolso para a equipe: o que verificar, como corrigir e como provar}
+\author{Daniel de Oliveira Mendonça Mota \and Wilia Francisco da Silva\\
+Ciência da Computação -- Segurança da Informação}
+\date{Versão preparatória -- novembro de 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ===========================================================================
+\section{Antes de tudo: ordem de execução no dia}
+% ===========================================================================
+
+\begin{enumerate}
+  \item \textbf{Snapshot da VM.} Se o professor permitir, tirem um snapshot
+        antes de qualquer coisa. É o ``desfazer'' de emergência.
+  \item \textbf{Anotem o ambiente:} IP da alvo (\texttt{ip a}), IP da
+        máquina de análise, distribuição (\texttt{cat /etc/os-release}),
+        usuário fornecido, tipo de rede.
+  \item \textbf{Coleta ``antes''} (não mexam em nada antes disto):
+\begin{lstlisting}
+sudo bash coleta.sh antes
+\end{lstlisting}
+  \item \textbf{Reconhecimento} a partir da máquina de análise (salvem a saída):
+\begin{lstlisting}
+nmap -sV -oN nmap_antes.txt <IP-ALVO>
+nmap -p- -oN nmap_todas_portas_antes.txt <IP-ALVO>
+\end{lstlisting}
+  \item \textbf{Lynis antes} (se disponível): anotem o \textit{Hardening index}.
+  \item \textbf{Análise:} percorram os 15 itens preenchendo ``o que foi
+        encontrado'' e registrando os achados (A01, A02\ldots).
+  \item \textbf{Hardening:} apliquem as correções \textbf{na ordem da
+        Seção~\ref{sec:ordem}}.
+  \item \textbf{Coleta ``depois'' e comparação:}
+\begin{lstlisting}
+sudo bash coleta.sh depois
+bash coleta.sh diff
+nmap -sV -oN nmap_depois.txt <IP-ALVO>
+\end{lstlisting}
+  \item \textbf{Copiem as evidências para fora da VM} antes de devolver a máquina.
+\end{enumerate}
+
+\subsection{Regras de ouro}
+
+\begin{itemize}
+  \item \textbf{Backup antes de editar:} \texttt{sudo cp arquivo arquivo.bak}.
+  \item \textbf{Uma mudança por vez}, testando logo em seguida.
+  \item \textbf{SSH:} mantenham uma sessão aberta e testem numa
+        \textbf{segunda} sessão antes de fechar a primeira.
+  \item \textbf{Firewall:} liberem a porta 22 \textbf{antes} de ativar.
+  \item \textbf{sudo:} garantam que o próprio usuário continua funcionando
+        como administrador antes de alterar privilégios.
+  \item \textbf{Prints:} cada print com legenda, data e uma frase do que
+        mostra. Sem senhas, hashes ou chaves privadas.
+  \item \textbf{Só a máquina do laboratório.} Nada contra a rede da
+        universidade.
+  \item \textbf{Não inventar resultado.} O que não deu tempo ou não funcionou
+        vai para ``limitações'' no relatório.
+\end{itemize}
+
+\subsection{Ordem segura para aplicar o Hardening}
+\label{sec:ordem}
+
+\begin{enumerate}
+  \item Atualizações (item 1) -- se houver internet.
+  \item Remover serviços e protocolos inseguros (itens 2 e 13).
+  \item Contas, sudo, senhas (itens 5, 6, 8).
+  \item Permissões, arquivos sensíveis, SUID (itens 7, 12, 14).
+  \item Kernel/rede e logs (itens 10, 11).
+  \item SSH (item 4) -- testando em segunda sessão.
+  \item Fail2ban (item 9).
+  \item \textbf{Firewall por último} (item 3) -- depois de tudo funcionando.
+\end{enumerate}
+
+% ===========================================================================
+\section{Os 15 itens}
+% ===========================================================================
+
+Formato de cada item: \textbf{Verificar}, \textbf{Inseguro se},
+\textbf{Corrigir}, \textbf{Validar} (a evidência do ``depois''), cuidados e
+criticidade sugerida. O arquivo gerado pelo \texttt{coleta.sh} aparece entre
+parênteses no título.
+
+% ---------------------------------------------------------------------------
+\subsection{Atualizações do sistema (01\_atualizacoes.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+sudo apt update
+apt list --upgradable
+apt list --upgradable 2>/dev/null | grep -c upgradable   # quantidade
+\end{lstlisting}
+
+\textbf{Inseguro se:} há pacotes pendentes, principalmente de segurança, ou
+o \texttt{unattended-upgrades} não está ativo.
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo apt upgrade -y
+sudo apt install -y unattended-upgrades
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{apt list --upgradable} vazio (ou número menor).
+Anotem ``X pacotes antes, Y depois''.
+
+\cuidado{atualização de kernel só vale após reiniciar; confirmem se podem
+reiniciar a VM. Pode demorar -- iniciem cedo.}
+
+\naoaplica{a VM não tem acesso à internet. Registrem a quantidade pendente
+como achado e a limitação na discussão.}
+
+\criticidade{Alta se houver atualizações de segurança pendentes; Média caso
+contrário.}
+
+% ---------------------------------------------------------------------------
+\subsection{Serviços em execução (02\_servicos.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+systemctl --type=service --state=running
+sudo ss -tulpn
+\end{lstlisting}
+
+\textbf{Inseguro se:} existem serviços sem função para a máquina. Para cada
+serviço perguntem: \textbf{ele é necessário? Quem usa?}
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo systemctl disable --now <servico>
+sudo systemctl mask <servico>      # impede que seja iniciado de novo
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{systemctl is-active <servico>} retorna
+\texttt{inactive}; a porta some do \texttt{ss -tulpn} e do \texttt{nmap}.
+
+\cuidado{nunca desativem \texttt{ssh}, \texttt{systemd-*} ou \texttt{dbus}.
+Na dúvida, pesquisem o nome antes.}
+
+\criticidade{depende do serviço; Média para serviço exposto sem uso.}
+
+% ---------------------------------------------------------------------------
+\subsection{Firewall (03\_firewall.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+sudo ufw status verbose
+sudo iptables -L -n -v
+\end{lstlisting}
+
+\textbf{Inseguro se:} \texttt{Status: inactive}, política padrão
+\texttt{allow} na entrada, ou regras liberando portas que não precisam.
+
+\textbf{Corrigir} (\textbf{SSH liberado antes do enable!}):
+\begin{lstlisting}
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp                    # ANTES de ativar
+sudo ufw enable
+sudo ufw status verbose
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{ufw status verbose} mostra \texttt{active} e
+\texttt{deny (incoming)}; \texttt{nmap} da máquina de análise mostra apenas
+as portas liberadas.
+
+\criticidade{Alta se inativo com serviços expostos.}
+
+% ---------------------------------------------------------------------------
+\subsection{SSH (04\_ssh.txt)}
+
+\textbf{Verificar} (configuração \textbf{efetiva}):
+\begin{lstlisting}
+sudo sshd -T | grep -Ei 'permitrootlogin|passwordauthentication|maxauthtries|permitemptypasswords|x11forwarding|allowusers'
+\end{lstlisting}
+
+\textbf{Inseguro se:} \texttt{permitrootlogin yes},
+\texttt{permitemptypasswords yes}, \texttt{maxauthtries} alto (padrão 6),
+\texttt{x11forwarding yes}, sem \texttt{AllowUsers}.
+
+\textbf{Corrigir:} em Ubuntu 22.04+ e Debian 12, o melhor é criar um arquivo
+próprio (tem prioridade):
+\begin{lstlisting}
+sudo cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
+sudo nano /etc/ssh/sshd_config.d/00-hardening.conf
+\end{lstlisting}
+Conteúdo:
+\begin{lstlisting}
+PermitRootLogin no
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 30
+X11Forwarding no
+AllowUsers <usuario-da-equipe>
+\end{lstlisting}
+Se o \texttt{sshd\_config} não tiver a linha
+\texttt{Include /etc/ssh/sshd\_config.d/*.conf}, editem o próprio
+\texttt{sshd\_config}.
+\begin{lstlisting}
+sudo sshd -t                     # testa a sintaxe; sem saida = OK
+sudo systemctl restart ssh       # RHEL/CentOS: sshd
+\end{lstlisting}
+
+\textbf{Validar} (com a sessão atual \textbf{ainda aberta}):
+\begin{lstlisting}
+sudo sshd -T | grep -Ei 'permitrootlogin|maxauthtries'
+ssh <usuario>@<IP-ALVO>          # deve entrar
+ssh root@<IP-ALVO>               # deve ser recusado -> print
+\end{lstlisting}
+
+\cuidado{\texttt{AllowUsers} errado = ninguém entra por SSH. Por isso a
+segunda sessão.}
+
+\criticidade{Alta para \texttt{PermitRootLogin yes}.}
+
+% ---------------------------------------------------------------------------
+\subsection{Contas de usuário (05\_contas.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+awk -F: '$3>=1000 && $3<65534 {print $1, $3, $7}' /etc/passwd   # usuarios humanos
+awk -F: '$3==0 {print $1}' /etc/passwd                           # so deve ter root
+lastlog
+\end{lstlisting}
+
+\textbf{Inseguro se:} contas de teste, contas nunca usadas, outro usuário com
+UID 0, contas de serviço com shell \texttt{/bin/bash}.
+
+\textbf{Corrigir} (prefiram bloquear a apagar -- é reversível):
+\begin{lstlisting}
+sudo passwd -l <usuario>                       # bloqueia a senha
+sudo usermod -s /usr/sbin/nologin <usuario>    # remove o shell
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{sudo passwd -S <usuario>} mostra \texttt{L}
+(locked).
+
+\criticidade{Crítica para UID 0 extra; Média para conta sem uso.}
+
+% ---------------------------------------------------------------------------
+\subsection{Privilégios administrativos (06\_sudo.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+getent group sudo                     # RHEL: getent group wheel
+sudo ls -l /etc/sudoers.d
+sudo grep -r NOPASSWD /etc/sudoers /etc/sudoers.d/
+\end{lstlisting}
+
+\textbf{Inseguro se:} usuários no grupo \texttt{sudo} sem necessidade;
+regras com \texttt{NOPASSWD}; regras amplas para contas que não são
+administradoras.
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo gpasswd -d <usuario> sudo
+sudo visudo -f /etc/sudoers.d/<arquivo>   # NUNCA editar direto com nano
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{getent group sudo} sem o usuário.
+
+\cuidado{antes de remover alguém, confirmem que o usuário de vocês continua
+no grupo e consegue rodar \texttt{sudo -v}.}
+
+\criticidade{Alta para NOPASSWD amplo.}
+
+% ---------------------------------------------------------------------------
+\subsection{Permissões de arquivos (07\_permissoes.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+umask
+ls -ld /tmp /home/*
+sudo find / -xdev -type f -perm -o+w 2>/dev/null                 # qualquer um altera
+sudo find / -xdev -type d -perm -o+w ! -perm -1000 2>/dev/null   # sem sticky bit
+\end{lstlisting}
+
+\textbf{Inseguro se:} arquivos com escrita para outros, diretórios graváveis
+sem sticky bit, \texttt{/home/<usuario>} com 755/777.
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo chmod o-w <arquivo>
+sudo chmod +t <diretorio>
+sudo chmod 750 /home/<usuario>
+sudo chown <dono>:<grupo> <arquivo>
+\end{lstlisting}
+
+\textbf{Validar:} rodar o mesmo \texttt{find} -- a lista deve ficar vazia ou
+menor.
+
+\cuidado{\texttt{chmod 777} nunca é a solução. O \texttt{-xdev} evita mexer
+em \texttt{/proc}, \texttt{/sys}, \texttt{/dev}.}
+
+\criticidade{Alta para arquivo gravável usado por root; Média nos demais.}
+
+% ---------------------------------------------------------------------------
+\subsection{Senhas (08\_senhas.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+grep ^PASS_ /etc/login.defs
+sudo awk -F: '$2=="" {print $1}' /etc/shadow        # contas sem senha
+sudo chage -l <usuario>
+dpkg -l | grep pwquality
+\end{lstlisting}
+
+\textbf{Inseguro se:} conta sem senha; \texttt{PASS\_MAX\_DAYS 99999};
+\texttt{libpam-pwquality} ausente.
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo apt install -y libpam-pwquality
+sudo nano /etc/security/pwquality.conf
+\end{lstlisting}
+\begin{lstlisting}
+minlen = 12
+dcredit = -1
+ucredit = -1
+lcredit = -1
+ocredit = -1
+retry = 3
+\end{lstlisting}
+Validade das contas existentes:
+\begin{lstlisting}
+sudo chage -M 90 -m 1 -W 7 <usuario>
+\end{lstlisting}
+
+\textbf{Validar:} como usuário comum, \texttt{passwd} com uma senha fraca
+deve ser recusada (print); \texttt{chage -l} mostra 90 dias.
+
+\criticidade{Crítica para conta sem senha; Média para ausência de política.}
+
+% ---------------------------------------------------------------------------
+\subsection{Tentativas de login (09\_login.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+sudo lastb | head
+sudo grep "Failed password" /var/log/auth.log | tail
+systemctl status fail2ban
+\end{lstlisting}
+
+\textbf{Inseguro se:} não há mecanismo que bloqueie tentativas repetidas
+(sem Fail2ban, sem \texttt{pam\_faillock}).
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo apt install -y fail2ban
+sudo nano /etc/fail2ban/jail.local
+\end{lstlisting}
+\begin{lstlisting}
+[sshd]
+enabled  = true
+maxretry = 3
+findtime = 10m
+bantime  = 10m
+\end{lstlisting}
+\begin{lstlisting}
+sudo systemctl enable --now fail2ban
+sudo fail2ban-client status sshd
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{sudo fail2ban-client status sshd} mostra a jail
+ativa e a contagem de banidos.
+
+\criticidade{Média.}
+
+% ---------------------------------------------------------------------------
+\subsection{Parâmetros de rede e kernel (10\_kernel.txt)}
+
+\textbf{Verificar:} \texttt{sysctl <parametro>} para cada linha abaixo.
+
+\begin{longtable}{|p{6.8cm}|p{1.6cm}|p{6.2cm}|}
+\hline
+\textbf{Parâmetro} & \textbf{Esperado} & \textbf{Protege contra} \\ \hline
+net.ipv4.ip\_forward & 0 & máquina virar roteador \\ \hline
+net.ipv4.conf.all.rp\_filter & 1 & IP spoofing \\ \hline
+net.ipv4.conf.all.accept\_redirects & 0 & redirecionamento ICMP malicioso \\ \hline
+net.ipv4.conf.all.send\_redirects & 0 & idem \\ \hline
+net.ipv4.conf.all.accept\_source\_route & 0 & roteamento pela origem \\ \hline
+net.ipv4.tcp\_syncookies & 1 & inundação de conexões \\ \hline
+net.ipv4.icmp\_echo\_ignore\_broadcasts & 1 & abuso de broadcast \\ \hline
+net.ipv4.conf.all.log\_martians & 1 & registra pacotes suspeitos \\ \hline
+kernel.randomize\_va\_space & 2 & reforça o ASLR \\ \hline
+\end{longtable}
+
+\textbf{Corrigir:} criar \texttt{/etc/sysctl.d/99-hardening.conf} com os
+valores da tabela (formato \texttt{parametro = valor}, um por linha) e
+aplicar:
+\begin{lstlisting}
+sudo sysctl --system
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{sysctl <parametro>} mostra o valor novo; após
+reiniciar, continua.
+
+\naoaplica{\texttt{ip\_forward = 1} é necessário se a máquina roda Docker ou
+funciona como roteador/VPN -- justifiquem.}
+
+\criticidade{Média/Baixa.}
+
+% ---------------------------------------------------------------------------
+\subsection{Logs e auditoria (11\_logs.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+ls -l /var/log
+systemctl status rsyslog auditd
+sudo tail -n 50 /var/log/auth.log
+sudo grep sudo /var/log/auth.log | tail      # acoes administrativas aparecem?
+\end{lstlisting}
+
+\textbf{Inseguro se:} logins e uso de sudo não aparecem; journal não é
+persistente; sem \texttt{auditd}.
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo mkdir -p /var/log/journal
+sudo systemctl restart systemd-journald      # journal persistente
+sudo apt install -y auditd
+sudo nano /etc/audit/rules.d/hardening.rules
+\end{lstlisting}
+\begin{lstlisting}
+-w /etc/passwd -p wa -k identidade
+-w /etc/shadow -p wa -k identidade
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/ssh/sshd_config -p wa -k ssh
+\end{lstlisting}
+\begin{lstlisting}
+sudo augenrules --load
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{sudo touch /etc/passwd} e depois
+\texttt{sudo ausearch -k identidade} mostra o evento (print).
+
+\criticidade{Média.}
+
+% ---------------------------------------------------------------------------
+\subsection{Arquivos sensíveis (12\_sensiveis.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+ls -l /etc/passwd /etc/shadow /etc/gshadow /etc/sudoers
+sudo ls -ld /root /root/.ssh /home/*/.ssh
+\end{lstlisting}
+
+\begin{longtable}{|p{5.5cm}|p{4cm}|p{4.5cm}|}
+\hline
+\textbf{Arquivo} & \textbf{Esperado} & \textbf{Comando} \\ \hline
+/etc/passwd & 644 root:root & chmod 644 \\ \hline
+/etc/shadow & 640 root:shadow & chmod 640 \\ \hline
+/etc/gshadow & 640 root:shadow & chmod 640 \\ \hline
+/etc/sudoers & 440 root:root & chmod 440 \\ \hline
+\textasciitilde/.ssh & 700 & chmod 700 \\ \hline
+chave privada id\_* & 600 & chmod 600 \\ \hline
+/root & 700 & chmod 700 \\ \hline
+\end{longtable}
+
+Em RHEL/CentOS o \texttt{/etc/shadow} costuma ser \texttt{000} -- também é
+correto.
+
+\textbf{Inseguro se:} \texttt{/etc/shadow} legível por outros, chaves
+privadas com permissão aberta, arquivos de backup sensíveis legíveis.
+
+\textbf{Validar:} \texttt{ls -l} depois; como usuário comum,
+\texttt{cat /etc/shadow} dá \texttt{Permission denied} (print).
+
+\criticidade{Crítica para \texttt{/etc/shadow} legível por todos.}
+
+% ---------------------------------------------------------------------------
+\subsection{Protocolos inseguros (13\_protocolos.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+sudo ss -tulpn
+dpkg -l | grep -Ei 'telnet|ftp|rsh|rlogin|tftp'
+\end{lstlisting}
+
+\begin{longtable}{|p{3cm}|p{1.8cm}|p{3.5cm}|p{6cm}|}
+\hline
+\textbf{Protocolo} & \textbf{Porta} & \textbf{Substituir por} & \textbf{Risco} \\ \hline
+Telnet & 23 & SSH & senha trafega em texto claro \\ \hline
+FTP & 21 & SFTP/SCP & senha e arquivos em texto claro \\ \hline
+rsh/rlogin & 512--514 & SSH & autenticação por confiança de host \\ \hline
+TFTP & 69/udp & SFTP & sem autenticação \\ \hline
+HTTP & 80 & HTTPS & dados em texto claro \\ \hline
+\end{longtable}
+
+\textbf{Corrigir:}
+\begin{lstlisting}
+sudo systemctl disable --now <servico>
+sudo apt purge <pacote>        # ex.: telnetd vsftpd
+\end{lstlisting}
+
+\textbf{Validar:} a porta some do \texttt{ss -tulpn} e do \texttt{nmap}.
+
+\criticidade{Alta para Telnet/FTP com login de usuários reais.}
+
+% ---------------------------------------------------------------------------
+\subsection{SUID e SGID (14\_suid.txt)}
+
+\textbf{Verificar:}
+\begin{lstlisting}
+sudo find / -xdev -perm -4000 -type f 2>/dev/null   # SUID
+sudo find / -xdev -perm -2000 -type f 2>/dev/null   # SGID
+\end{lstlisting}
+
+\textbf{Normais (não mexer):} \texttt{passwd}, \texttt{sudo}, \texttt{su},
+\texttt{chsh}, \texttt{chfn}, \texttt{gpasswd}, \texttt{newgrp},
+\texttt{mount}, \texttt{umount}, \texttt{ssh-keysign}, \texttt{pkexec}.
+
+\textbf{Inseguro se:} o bit SUID aparece em binários que não deveriam tê-lo,
+em especial interpretadores e utilitários de arquivo
+(\texttt{bash}, \texttt{python*}, \texttt{cp}, \texttt{find}, \texttt{vim},
+\texttt{tar}), ou qualquer binário em \texttt{/home} e \texttt{/tmp}.
+Confiram cada nome desconhecido contra a referência GTFOBins
+(\url{https://gtfobins.github.io}) para saber se o bit é perigoso.
+
+\textbf{Corrigir} (só nos que forem indevidos):
+\begin{lstlisting}
+sudo chmod u-s <arquivo>
+sudo chmod g-s <arquivo>
+\end{lstlisting}
+
+\textbf{Validar:} \texttt{ls -l <arquivo>} já não mostra o \texttt{s} na
+coluna de permissões.
+
+\criticidade{Crítica quando o bit indevido está em binário que executa com
+privilégio de root.}
+
+% ---------------------------------------------------------------------------
+\subsection{Verificação final (diff\_antes\_depois.txt)}
+
+\begin{lstlisting}
+sudo bash coleta.sh depois
+bash coleta.sh diff
+less ~/evidencias/diff_antes_depois.txt
+nmap -sV -oN nmap_depois.txt <IP-ALVO>      # na maquina de analise
+sudo lynis audit system                      # novo Hardening index
+\end{lstlisting}
+
+Preencham a tabela 9.1 do relatório com: portas/serviços, configurações,
+contas/permissões, firewall/rede, Lynis e outros. Status:
+\textbf{corrigido}, \textbf{mitigado}, \textbf{permaneceu} ou
+\textbf{não verificado}.
+
+% ===========================================================================
+\section{Extras do slide de Hardening}
+% ===========================================================================
+
+\begin{longtable}{|p{2.6cm}|p{6cm}|p{6cm}|}
+\hline
+\textbf{Item} & \textbf{Verificar} & \textbf{Corrigir} \\ \hline
+Cron &
+\texttt{crontab -l}; \texttt{ls /etc/cron.d}; \texttt{cat /etc/crontab} &
+remover tarefas desconhecidas; \texttt{chmod o-w} nos scripts; criar
+\texttt{/etc/cron.allow} \\ \hline
+Ctrl+Alt+Del &
+\texttt{systemctl status ctrl-alt-del.target} &
+\texttt{sudo systemctl mask ctrl-alt-del.target} \\ \hline
+USB &
+\texttt{grep -r usb-storage /etc/modprobe.d/} &
+criar \texttt{/etc/modprobe.d/no-usb.conf} com
+\texttt{install usb-storage /bin/true} \\ \hline
+Histórico &
+\texttt{echo \$HISTFILE} &
+\texttt{readonly HISTFILE} em \texttt{/etc/profile.d/} \\ \hline
+\end{longtable}
+
+% ===========================================================================
+\section{Divisão sugerida entre a equipe}
+% ===========================================================================
+
+\begin{longtable}{|p{3.5cm}|p{7cm}|p{4cm}|}
+\hline
+\textbf{Integrante} & \textbf{Itens} & \textbf{Também responsável por} \\ \hline
+\textbf{Daniel de Oliveira Mendonça Mota} &
+1 Atualizações, 2 Serviços, 3 Firewall, 4 SSH, 9 Tentativas de login,
+13 Protocolos, 10 Kernel/rede &
+reconhecimento com nmap; testes de SSH na segunda sessão \\ \hline
+\textbf{Wilia Francisco da Silva} &
+5 Contas, 6 Privilégios, 8 Senhas, 7 Permissões, 12 Arquivos sensíveis,
+14 SUID/SGID, 11 Logs, 15 Verificação final &
+tabela de achados (seção 6); comparativo antes × depois e Lynis \\ \hline
+\end{longtable}
+
+Cada integrante chega sabendo, para os seus itens, o comando de verificação,
+o que caracteriza estar seguro ou inseguro, e a justificativa de criticidade.
+Os itens de rede/firewall (Daniel) e de contas/arquivos (Wilia) ficaram em
+lados diferentes para que os dois cubram áreas complementares.
+
+\end{document}

@@ -1,0 +1,453 @@
+\documentclass[12pt,a4paper]{article}
+
+% ---------------------------------------------------------------------------
+% Pacotes
+% ---------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[top=3cm,left=3cm,bottom=2cm,right=2cm]{geometry}
+\usepackage{setspace}
+\usepackage{indentfirst}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\parindent}{1.25cm}
+
+% Marcador do que ainda precisa ser preenchido após a atividade prática
+\newcommand{\pendente}[1]{\textbf{\textcolor{red}{[PREENCHER: #1]}}}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  showstringspaces=false,
+  literate={á}{{\'a}}1 {à}{{\`a}}1 {â}{{\^a}}1 {ã}{{\~a}}1
+           {é}{{\'e}}1 {ê}{{\^e}}1 {í}{{\'i}}1 {ó}{{\'o}}1
+           {ô}{{\^o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c c}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1
+           {Ú}{{\'U}}1 {Ç}{{\c C}}1 {Ã}{{\~A}}1 {Õ}{{\~O}}1
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% Capa
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+\begin{center}
+{\large\textbf{UNIVERSIDADE TIRADENTES}}\\[0.5cm]
+Curso de Ciência da Computação\\
+Disciplina: Segurança da Informação
+
+\vspace{4cm}
+
+{\Large\textbf{RELATÓRIO TÉCNICO}}\\[0.5cm]
+{\large\textbf{ANÁLISE DE PENTEST E HARDENING EM AMBIENTE LINUX}}
+
+\vspace{4cm}
+
+\begin{flushleft}
+Integrantes:\\
+Daniel de Oliveira Mendonça Mota\\
+Wilia Francisco da Silva\\[0.3cm]
+Professor: Prof. Me. Felipe Lima
+\end{flushleft}
+
+\vfill
+Aracaju -- SE -- 2026
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Introdução}
+% ---------------------------------------------------------------------------
+
+A crescente dependência de sistemas computacionais para o armazenamento e o
+processamento de informações torna a avaliação periódica da segurança desses
+sistemas uma atividade indispensável. Servidores Linux, amplamente empregados
+em ambientes corporativos e acadêmicos, são frequentemente instalados com
+configurações padrão que privilegiam a facilidade de uso em detrimento da
+segurança, o que pode deixar serviços desnecessários expostos, contas com
+privilégios excessivos e mecanismos de proteção desativados.
+
+Nesse contexto, duas práticas se complementam. O teste de intrusão
+(\textit{Pentest}) consiste na avaliação técnica e autorizada de um sistema
+com o objetivo de identificar e comprovar fragilidades sob a perspectiva de um
+atacante (WEIDMAN, 2014). O \textit{Hardening}, por sua vez, corresponde ao
+conjunto de medidas adotadas para reduzir a superfície de ataque e fortalecer
+a configuração do sistema, de modo que as fragilidades encontradas deixem de
+existir ou tenham seu impacto reduzido (SCARFONE; JANSEN; TRACY, 2008). Enquanto o
+\textit{Pentest} responde à pergunta ``onde o sistema é vulnerável?'', o
+\textit{Hardening} responde ``o que deve ser feito para reduzir esse risco?'',
+e a etapa de validação comprova se as medidas surtiram efeito.
+
+Este relatório documenta a atividade prática realizada em uma máquina Linux
+disponibilizada no laboratório da disciplina, em ambiente controlado e
+isolado da rede da instituição. A análise seguiu o roteiro de verificação de
+quinze itens proposto pelo professor (LIMA, 2026), contemplando atualizações, serviços,
+firewall, SSH, contas, privilégios, permissões, política de senhas, proteção
+contra tentativas de login, parâmetros de kernel, registros de auditoria,
+arquivos sensíveis, protocolos inseguros e arquivos com permissões especiais.
+O propósito é registrar o estado inicial da máquina, os achados, as medidas
+aplicadas e a comparação entre os cenários anterior e posterior ao
+\textit{Hardening}.
+
+% ---------------------------------------------------------------------------
+\section{Objetivos}
+% ---------------------------------------------------------------------------
+
+\subsection{Objetivo geral}
+
+Avaliar a segurança de uma máquina Linux em ambiente controlado, identificar
+fragilidades e aplicar medidas de \textit{Hardening}, verificando os
+resultados obtidos.
+
+\subsection{Objetivos específicos}
+
+\begin{itemize}
+  \item Reconhecer serviços, portas e configurações relevantes da máquina alvo.
+  \item Identificar e registrar vulnerabilidades e riscos, classificando sua
+        criticidade.
+  \item Realizar testes de segurança autorizados no ambiente do laboratório.
+  \item Aplicar medidas de proteção e de redução da superfície de ataque.
+  \item Validar as mudanças e comparar os cenários antes e depois do
+        \textit{Hardening}.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Descrição do ambiente}
+% ---------------------------------------------------------------------------
+
+A atividade foi realizada exclusivamente no ambiente de laboratório
+disponibilizado pelo professor. As características do ambiente estão
+registradas na Tabela~\ref{tab:ambiente}.
+
+\begin{table}[h]
+\centering
+\caption{Características do ambiente de laboratório}
+\label{tab:ambiente}
+\begin{tabular}{|p{5cm}|p{9cm}|}
+\hline
+\textbf{Item} & \textbf{Descrição} \\ \hline
+Máquina alvo & \pendente{nome da VM / distribuição} \\ \hline
+Sistema operacional e versão & \pendente{saída de cat /etc/os-release} \\ \hline
+Kernel & \pendente{saída de uname -r} \\ \hline
+Endereço IP no laboratório & \pendente{saída de ip a} \\ \hline
+Máquina de análise & \pendente{ex.: Kali Linux, versão e ferramentas} \\ \hline
+Tipo de rede & \pendente{Host-only / Internal / outra} \\ \hline
+Recursos & \pendente{CPU, RAM, disco} \\ \hline
+\end{tabular}
+\end{table}
+
+\pendente{descrever como o ambiente foi isolado (tipo de rede virtual,
+ausência de acesso à rede da universidade) e incluir um diagrama simples da
+topologia, caso haja mais de uma máquina.}
+
+% ---------------------------------------------------------------------------
+\section{Metodologia}
+% ---------------------------------------------------------------------------
+
+A atividade foi conduzida em cinco etapas sequenciais, baseadas nas fases de
+planejamento, descoberta, ataque e relato descritas no guia NIST SP 800-115
+(SCARFONE \textit{et al.}, 2008) e adaptadas ao roteiro de verificação da disciplina:
+
+\begin{enumerate}
+  \item \textbf{Preparação:} criação de um \textit{snapshot} da máquina
+        virtual, confirmação do isolamento da rede e registro do estado
+        inicial do sistema antes de qualquer alteração.
+  \item \textbf{Reconhecimento:} levantamento de portas, serviços, versões,
+        usuários e configurações, tanto a partir da máquina de análise
+        (varredura de rede) quanto localmente na máquina alvo.
+  \item \textbf{Análise:} avaliação de cada item do roteiro de verificação,
+        documentação dos achados com evidências e classificação da
+        criticidade.
+  \item \textbf{Correção:} aplicação das medidas de \textit{Hardening}
+        pertinentes, com cópia de segurança de cada arquivo de configuração
+        alterado.
+  \item \textbf{Validação:} repetição das verificações e comparação entre o
+        estado inicial e o estado final.
+\end{enumerate}
+
+Para garantir a comparabilidade entre os cenários, a coleta de evidências foi
+automatizada por um \textit{script} somente de leitura (Apêndice~A), executado
+uma vez antes e outra depois das alterações. Cada execução gera um arquivo por
+item do roteiro em \texttt{\textasciitilde/evidencias/antes} ou
+\texttt{\textasciitilde/evidencias/depois}, e a diferença entre os dois
+diretórios é obtida com o comando \texttt{diff -r}.
+
+As ferramentas utilizadas e suas finalidades estão listadas na
+Tabela~\ref{tab:ferramentas}.
+
+\begin{table}[h]
+\centering
+\caption{Ferramentas utilizadas}
+\label{tab:ferramentas}
+\begin{tabular}{|p{3.5cm}|p{10.5cm}|}
+\hline
+\textbf{Ferramenta} & \textbf{Finalidade} \\ \hline
+Nmap & Descoberta de portas abertas, serviços e versões a partir da máquina
+de análise (LYON, 2009). \\ \hline
+Lynis & Auditoria automatizada da configuração do sistema e cálculo do
+\textit{Hardening index} antes e depois (CISOFY, 2026). \\ \hline
+ss, systemctl & Identificação de portas em escuta e serviços ativos. \\ \hline
+UFW / iptables & Verificação e configuração do firewall. \\ \hline
+sshd -T & Exibição da configuração efetiva do servidor SSH (OPENBSD, 2026). \\ \hline
+chage, pwquality & Verificação e definição da política de senhas. \\ \hline
+Fail2ban & Bloqueio de endereços após tentativas repetidas de autenticação
+(FAIL2BAN, 2026). \\ \hline
+sysctl & Verificação e ajuste de parâmetros de rede e de kernel
+(THE LINUX KERNEL DOCUMENTATION, 2026). \\ \hline
+find & Localização de arquivos com permissões excessivas, SUID e SGID. \\ \hline
+\pendente{incluir/remover conforme o que foi efetivamente usado} & \\ \hline
+\end{tabular}
+\end{table}
+
+Todos os testes foram restritos à máquina alvo do laboratório, sem qualquer
+ação direcionada à rede da instituição ou a terceiros.
+
+\pendente{ajustar esta seção ao que realmente foi feito no dia, caso alguma
+etapa tenha sido diferente do planejado.}
+
+% ---------------------------------------------------------------------------
+\section{Reconhecimento e levantamento inicial}
+% ---------------------------------------------------------------------------
+
+\pendente{apresentar hosts identificados, portas, serviços e versões. Fontes:
+saída do nmap -sV e nmap -p- executados na máquina de análise e os arquivos
+00\_ambiente.txt e 02\_servicos.txt da pasta evidencias/antes.}
+
+\begin{table}[h]
+\centering
+\caption{Portas e serviços identificados no reconhecimento inicial}
+\begin{tabular}{|p{2cm}|p{2.5cm}|p{4cm}|p{5.5cm}|}
+\hline
+\textbf{Porta} & \textbf{Protocolo} & \textbf{Serviço / versão} & \textbf{Observação} \\ \hline
+\pendente{} & & & \\ \hline
+\pendente{} & & & \\ \hline
+\end{tabular}
+\end{table}
+
+Modelo de legenda para cada evidência: \textit{Figura N -- Saída do comando
+\texttt{nmap -sV <IP>} executado em DD/MM/2026, mostrando as portas abertas
+na máquina alvo antes do Hardening.}
+
+% ---------------------------------------------------------------------------
+\section{Vulnerabilidades e achados identificados}
+% ---------------------------------------------------------------------------
+
+Cada achado foi documentado individualmente com identificador, descrição,
+evidência, condição observada, impacto, criticidade e recomendação. A
+criticidade foi classificada segundo os critérios da
+Tabela~\ref{tab:criticidade}.
+
+\begin{table}[h]
+\centering
+\caption{Critérios de classificação da criticidade}
+\label{tab:criticidade}
+\begin{tabular}{|p{2.5cm}|p{11.5cm}|}
+\hline
+\textbf{Nível} & \textbf{Critério} \\ \hline
+Crítica & Permite acesso privilegiado (root) ou comprometimento total do
+sistema de forma direta, sem credenciais ou com esforço mínimo. \\ \hline
+Alta & Permite acesso não autorizado ou escalada de privilégio com esforço
+moderado, ou expõe credenciais e dados sensíveis. \\ \hline
+Média & Aumenta a superfície de ataque ou facilita outro ataque, mas não
+leva sozinha ao comprometimento. \\ \hline
+Baixa & Desvio de boa prática com impacto limitado ou que depende de acesso
+físico ou condições pouco prováveis. \\ \hline
+\end{tabular}
+\end{table}
+
+Os achados também foram classificados quanto à natureza:
+\textbf{vulnerabilidade confirmada} (explorada ou comprovada por teste),
+\textbf{configuração insegura} (desvio de boa prática verificado na
+configuração, sem exploração) e \textbf{hipótese não validada} (risco
+suspeito que não pôde ser comprovado no ambiente).
+
+\subsection*{Modelo de registro de achado}
+
+\begin{longtable}{|p{4cm}|p{10cm}|}
+\hline
+\textbf{Campo} & \textbf{Descrição} \\ \hline
+Identificador & A01 \\ \hline
+Item do checklist & \pendente{ex.: 4 -- SSH} \\ \hline
+Descrição & \pendente{} \\ \hline
+Natureza & \pendente{confirmada / configuração insegura / hipótese} \\ \hline
+Evidência & \pendente{comando + figura} \\ \hline
+Condição observada & \pendente{} \\ \hline
+Impacto & \pendente{} \\ \hline
+Criticidade & \pendente{} -- justificativa: \pendente{} \\ \hline
+Recomendação & \pendente{} \\ \hline
+\end{longtable}
+
+\pendente{repetir a tabela para cada achado (A02, A03, ...).}
+
+% ---------------------------------------------------------------------------
+\section{Testes de Pentest realizados}
+% ---------------------------------------------------------------------------
+
+\pendente{descrever cada teste realizado: o que foi avaliado, procedimento,
+resultado, limitações e relação com os achados da seção 6. Registrar apenas
+os testes efetivamente executados.}
+
+\begin{longtable}{|p{1.2cm}|p{3.3cm}|p{3.8cm}|p{3.2cm}|p{2.5cm}|}
+\hline
+\textbf{ID} & \textbf{Objetivo} & \textbf{Procedimento} & \textbf{Resultado} & \textbf{Achado} \\ \hline
+T01 & \pendente{} & & & \\ \hline
+T02 & \pendente{} & & & \\ \hline
+\end{longtable}
+
+% ---------------------------------------------------------------------------
+\section{Medidas de Hardening implementadas}
+% ---------------------------------------------------------------------------
+
+\pendente{para cada medida efetivamente aplicada, registrar: problema ou
+risco relacionado, alteração realizada, justificativa, evidência e resultado
+esperado. Incluir somente medidas aplicadas.}
+
+\begin{longtable}{|p{1.3cm}|p{2.6cm}|p{3.8cm}|p{3.3cm}|p{3cm}|}
+\hline
+\textbf{Achado} & \textbf{Risco} & \textbf{Alteração} & \textbf{Justificativa} & \textbf{Evidência} \\ \hline
+A01 & \pendente{} & & & \\ \hline
+A02 & \pendente{} & & & \\ \hline
+\end{longtable}
+
+% ---------------------------------------------------------------------------
+\section{Validação e reanálise após Hardening}
+% ---------------------------------------------------------------------------
+
+\pendente{apresentar as evidências da reanálise: nova varredura nmap, nova
+execução do script de coleta (pasta evidencias/depois), saída do diff -r e,
+se usado, o Hardening index do Lynis antes e depois.}
+
+\subsection{Comparativo antes e depois}
+
+\begin{longtable}{|p{3cm}|p{4cm}|p{4cm}|p{3cm}|}
+\hline
+\textbf{Item avaliado} & \textbf{Antes do Hardening} & \textbf{Depois do Hardening} & \textbf{Status} \\ \hline
+Portas/serviços & \pendente{} & \pendente{} & \pendente{} \\ \hline
+Configurações & \pendente{} & \pendente{} & \pendente{} \\ \hline
+Contas/permissões & \pendente{} & \pendente{} & \pendente{} \\ \hline
+Firewall/rede & \pendente{} & \pendente{} & \pendente{} \\ \hline
+Lynis (Hardening index) & \pendente{} & \pendente{} & \pendente{} \\ \hline
+Outros achados & \pendente{} & \pendente{} & \pendente{} \\ \hline
+\end{longtable}
+
+Status possíveis: \textbf{corrigido}, \textbf{mitigado},
+\textbf{permaneceu} ou \textbf{não verificado}.
+
+% ---------------------------------------------------------------------------
+\section{Discussão dos resultados}
+% ---------------------------------------------------------------------------
+
+\pendente{analisar a diferença entre o cenário inicial e o final, a eficácia
+das medidas, os riscos que permaneceram, as limitações da atividade (tempo,
+falta de acesso à internet para atualizações, itens que não puderam ser
+testados) e o aprendizado da equipe.}
+
+% ---------------------------------------------------------------------------
+\section{Conclusão}
+% ---------------------------------------------------------------------------
+
+\pendente{retomar os objetivos e sintetizar os principais resultados obtidos
+-- quantos achados, quantos corrigidos e o ganho observado no comparativo.}
+
+A atividade evidenciou que \textit{Pentest} e \textit{Hardening} são práticas
+complementares: o primeiro fornece o diagnóstico que orienta o segundo, e a
+validação posterior comprova a efetividade das medidas aplicadas. Ressalta-se,
+contudo, que a segurança de um sistema não é um estado alcançado de forma
+definitiva, mas um processo contínuo. Novas vulnerabilidades são divulgadas
+com frequência, configurações sofrem alterações ao longo do uso e novos
+serviços podem ser instalados; por isso, as medidas aqui aplicadas precisam
+de manutenção, monitoramento e reavaliações periódicas, em consonância com o
+ciclo de melhoria contínua preconizado pela ABNT NBR ISO/IEC 27001
+(ABNT, 2022).
+
+% ---------------------------------------------------------------------------
+\section*{Referências}
+\addcontentsline{toc}{section}{Referências}
+% ---------------------------------------------------------------------------
+
+\begin{flushleft}
+\singlespacing
+
+ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. \textbf{ABNT NBR ISO/IEC
+27001:2022}: segurança da informação, segurança cibernética e proteção à
+privacidade -- sistemas de gestão da segurança da informação -- requisitos.
+Rio de Janeiro: ABNT, 2022.
+
+ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. \textbf{ABNT NBR ISO/IEC
+27002:2022}: segurança da informação, segurança cibernética e proteção à
+privacidade -- controles de segurança da informação. Rio de Janeiro: ABNT,
+2022.
+
+CANONICAL. \textbf{Ubuntu Server documentation}. [S.l.], 2026. Disponível
+em: \url{https://ubuntu.com/server/docs}. Acesso em: 29 nov. 2026.
+
+CENTER FOR INTERNET SECURITY. \textbf{CIS Benchmarks}. East Greenbush, 2026.
+Disponível em: \url{https://www.cisecurity.org/cis-benchmarks}. Acesso em:
+29 nov. 2026.
+
+CISOFY. \textbf{Lynis}: security auditing tool for Linux, macOS and
+UNIX-based systems. [S.l.], 2026. Disponível em:
+\url{https://cisofy.com/lynis/}. Acesso em: 29 nov. 2026.
+
+FAIL2BAN. \textbf{Fail2ban}: daemon to ban hosts that cause multiple
+authentication errors. [S.l.], 2026. Disponível em:
+\url{https://github.com/fail2ban/fail2ban}. Acesso em: 29 nov. 2026.
+
+LIMA, Felipe. \textbf{Pentest e Hardening em Linux}: orientações. [S.l.]:
+Universidade Tiradentes, 2026. Material de aula.
+
+THE LINUX KERNEL DOCUMENTATION. \textbf{IP Sysctl}. [S.l.], 2026.
+Disponível em: \url{https://docs.kernel.org/networking/ip-sysctl.html}.
+Acesso em: 29 nov. 2026.
+
+LYON, Gordon Fyodor. \textbf{Nmap Network Scanning}: the official Nmap
+project guide to network discovery and security scanning. Sunnyvale:
+Insecure.Com LLC, 2009.
+
+OPENBSD. \textbf{sshd\_config(5)}: OpenSSH daemon configuration file.
+[S.l.], 2026. Disponível em: \url{https://man.openbsd.org/sshd_config}.
+Acesso em: 29 nov. 2026.
+
+SCARFONE, Karen; SOUPPAYA, Murugiah; CODY, Amanda; OREBAUGH, Angela.
+\textbf{Technical Guide to Information Security Testing and Assessment}.
+Gaithersburg: National Institute of Standards and Technology, 2008. (NIST
+Special Publication 800-115).
+
+SCARFONE, Karen; JANSEN, Wayne; TRACY, Miles. \textbf{Guide to General
+Server Security}. Gaithersburg: National Institute of Standards and
+Technology, 2008. (NIST Special Publication 800-123).
+
+WEIDMAN, Georgia. \textbf{Testes de invasão}: uma introdução prática ao
+hacking. São Paulo: Novatec, 2014.
+
+\end{flushleft}
+\onehalfspacing
+
+\pendente{remover as referências que não forem citadas no texto final.}
+
+% ---------------------------------------------------------------------------
+\newpage
+\section*{Apêndice A -- Script de coleta de evidências}
+\addcontentsline{toc}{section}{Apêndice A -- Script de coleta de evidências}
+% ---------------------------------------------------------------------------
+
+Script utilizado para registrar o estado da máquina antes e depois do
+\textit{Hardening}. O script apenas lê informações do sistema e não altera
+nenhuma configuração.
+
+\lstinputlisting[language=bash]{../scripts/coleta.sh}
+
+\end{document}
