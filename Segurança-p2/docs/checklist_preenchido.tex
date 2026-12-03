@@ -1,0 +1,686 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[top=2cm,left=2.2cm,bottom=2cm,right=2.2cm]{geometry}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[htt]{hyphenat}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.25cm}
+\setlength{\emergencystretch}{3em}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  backgroundcolor=\color{black!3},
+  literate={á}{{\'a}}1 {ã}{{\~a}}1 {â}{{\^a}}1 {é}{{\'e}}1 {ê}{{\^e}}1
+           {í}{{\'i}}1 {ó}{{\'o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c c}}1
+}
+
+\newcommand{\marcado}{$\boxtimes$}
+\newcommand{\vazio}{$\square$}
+\newcommand{\itemck}[2]{\vspace{0.3cm}{\large\textbf{#1}}\par\vspace{-0.1cm}\textit{#2}\par}
+\newcommand{\campo}[1]{\textbf{#1:}~}
+
+\begin{document}
+
+{\LARGE\textbf{Atividade prática -- Hardening em Linux}}\par
+{\large\textbf{Roteiro de verificação -- preenchido}}\par
+\vspace{0.2cm}
+\campo{Equipe} Daniel de Oliveira Mendonça Mota e Wilia Francisco da Silva\\
+\campo{Integrantes} Daniel de Oliveira Mendonça Mota; Wilia Francisco da Silva\\
+\campo{Distribuição / versão} Ubuntu Server 26.04.1 LTS (kernel 7.0.0-44-generic)
+\hfill \campo{Data} 03/12/2026
+
+\vspace{0.1cm}
+\textbf{Ambiente:} VM \texttt{ubuntu-lab} no VirtualBox, IP 192.168.56.10 (rede
+\textit{host-only} isolada). Máquina de análise: hospedeiro Windows 11
+(192.168.56.1). Antes de qualquer alteração foi tirado o \textit{snapshot}
+\texttt{02-cenario-vulneravel} e registrado o estado inicial com o script
+somente de leitura \texttt{coleta.sh}. As mudanças foram aplicadas com o
+script \texttt{hardening.sh}, que salva uma cópia de \texttt{/etc} antes de
+alterar qualquer arquivo. Os comandos abaixo são os executados por esses
+scripts, para rodar como \texttt{root} (ou com \texttt{sudo}).
+
+\textbf{Coleta antes e depois (todos os itens):}
+\begin{lstlisting}
+sudo bash coleta.sh antes      # antes de alterar qualquer configuracao
+sudo bash hardening.sh         # aplica as correcoes dos itens 1 a 14
+sudo reboot                    # garante que as mudancas persistem
+sudo bash coleta.sh depois     # repete as mesmas verificacoes
+bash coleta.sh diff            # gera evidencias/diff_antes_depois.txt
+\end{lstlisting}
+
+% ===========================================================================
+\itemck{1. Atualizações do sistema}{Verifique se existem pacotes desatualizados
+e aplique as correções de segurança disponíveis.}
+
+\campo{O que foi encontrado} 53 pacotes com atualização disponível (entre
+eles \texttt{systemd}, \texttt{snapd}, \texttt{vim} e \texttt{fwupd}) e as
+atualizações automáticas desligadas (\texttt{unattended-upgrades} e
+\textit{timers} do \texttt{apt} desativados).
+
+\campo{O que foi feito} Aplicadas as atualizações pendentes e religadas as
+atualizações automáticas de segurança.
+
+\begin{lstlisting}
+# verificacao
+apt update && apt list --upgradable
+systemctl is-enabled unattended-upgrades apt-daily.timer apt-daily-upgrade.timer
+# correcao
+apt-get update && apt-get -y full-upgrade
+apt-get install -y unattended-upgrades
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
+  > /etc/apt/apt.conf.d/20auto-upgrades
+systemctl enable --now unattended-upgrades apt-daily.timer apt-daily-upgrade.timer
+\end{lstlisting}
+
+\campo{Verificação / evidência} Restaram 3 pacotes (\texttt{libdrm}), em
+liberação gradual pela Canonical. Arquivos \texttt{01\_atualizacoes.txt}
+(antes/depois).
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{2. Serviços em execução}{Confira os serviços ativos e desative aqueles
+que não são necessários para o uso da máquina.}
+
+\campo{O que foi encontrado} Além do SSH e do Apache (serviços do servidor),
+estavam ativos \texttt{vsftpd} (FTP), \texttt{inetutils-inetd} (Telnet),
+\texttt{rpcbind} e \texttt{ModemManager} (a VM não tem modem).
+
+\campo{O que foi feito} Desativado o \texttt{ModemManager}. FTP, Telnet e
+rpcbind foram removidos no item 13. Apache e SSH foram mantidos.
+
+\begin{lstlisting}
+# verificacao
+systemctl --type=service --state=running --no-pager
+systemctl list-unit-files --type=service --state=enabled --no-pager
+ss -tulpn
+# correcao
+systemctl disable --now ModemManager.service
+\end{lstlisting}
+
+\campo{Verificação / evidência} O \texttt{ss -tulpn} passou a mostrar
+somente 22 (SSH), 80 e 443 (Apache) acessíveis pela rede, além de serviços
+locais (DNS em 127.0.0.53 e chrony). Arquivos \texttt{02\_servicos.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{3. Firewall}{Verifique se o firewall está ativo. Configure as regras
+para permitir somente as conexões necessárias.}
+
+\campo{O que foi encontrado} UFW inativo (\texttt{Status: inactive}) e todas
+as cadeias do \texttt{iptables} e do \texttt{nftables} com política
+\texttt{ACCEPT}.
+
+\campo{O que foi feito} UFW ativado, negando toda entrada e liberando apenas
+SSH (com limite de conexões), HTTP e HTTPS.
+
+\begin{lstlisting}
+# verificacao
+ufw status verbose
+iptables -L -n -v
+nft list ruleset
+# correcao
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+ufw limit 22/tcp comment 'SSH (com limite de conexoes)'
+ufw allow 80/tcp comment 'HTTP'
+ufw allow 443/tcp comment 'HTTPS'
+ufw logging on
+ufw --force enable
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{ufw status verbose} mostra
+\texttt{Status: active} e \texttt{Default: deny (incoming)}. O
+\texttt{nmap -p-} feito a partir da máquina de análise passou de 5 portas
+abertas para 3, com as outras 65.532 filtradas. Arquivos
+\texttt{03\_firewall.txt}, \texttt{01\_nmap\_antes.txt} e
+\texttt{07\_nmap\_depois.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{4. SSH}{Revise a configuração do SSH. Verifique o acesso do root, os
+usuários permitidos e os métodos de autenticação.}
+
+\campo{O que foi encontrado} \texttt{PermitRootLogin yes},
+\texttt{PasswordAuthentication yes} para todos, \texttt{MaxAuthTries 10},
+\texttt{X11Forwarding yes} e nenhuma restrição de usuários. No teste de
+senhas, a senha do root (\texttt{toor}) foi descoberta na 4.ª tentativa.
+
+\campo{O que foi feito} Root proibido, acesso restrito ao administrador
+\texttt{analista}, menos tentativas, encaminhamentos desligados e aviso
+legal. A configuração foi validada com \texttt{sshd -t} antes de reiniciar.
+A autenticação por senha foi mantida só para o administrador, porque não há
+chaves distribuídas no laboratório.
+
+\begin{lstlisting}
+# verificacao (configuracao efetiva)
+sshd -T | grep -Ei 'permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries|allowusers|x11forwarding'
+# correcao: /etc/ssh/sshd_config.d/00-hardening.conf (00- = lido antes dos demais)
+cat > /etc/ssh/sshd_config.d/00-hardening.conf <<'EOF'
+PermitRootLogin no
+AllowUsers analista
+PermitEmptyPasswords no
+PasswordAuthentication yes
+PubkeyAuthentication yes
+MaxAuthTries 3
+LoginGraceTime 30
+MaxSessions 3
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowTcpForwarding no
+AllowAgentForwarding no
+Banner /etc/issue.net
+LogLevel VERBOSE
+EOF
+sshd -t && systemctl restart ssh
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{sshd -T} mostra
+\texttt{permitrootlogin no}, \texttt{allowusers analista} e
+\texttt{maxauthtries 3}. Na reanálise, \texttt{root:toor} foi recusado com
+\texttt{Permission denied}. Arquivos \texttt{04\_ssh.txt} e
+\texttt{10\_credenciais\_depois.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{5. Contas de usuário}{Confira as contas existentes e identifique
+usuários que não deveriam mais ter acesso ao sistema.}
+
+\campo{O que foi encontrado} Conta \texttt{suporte} com UID 0 (um segundo
+root); \texttt{estagiario} (desligado em 2025) e \texttt{teste} ativos, com
+shell e senhas fracas; root com senha ativa. O Lynis emitiu os
+\textit{warnings} AUTH-9204 e AUTH-9208.
+
+\campo{O que foi feito} Removidas as contas \texttt{suporte} e
+\texttt{teste}; \texttt{estagiario} bloqueada e expirada, com os arquivos
+mantidos para auditoria; senhas de \texttt{deploy} (conta de serviço) e do
+root bloqueadas.
+
+\begin{lstlisting}
+# verificacao
+awk -F: '$3==0 {print "UID 0:", $1}' /etc/passwd
+awk -F: '$3>=1000 && $3<65534 {print $1, $3, $7}' /etc/passwd
+grep -Ev 'nologin|false' /etc/passwd
+# correcao
+cp -a /etc/passwd /etc/shadow /root/backup/          # copia antes de editar
+sed -i '/^suporte:/d' /etc/passwd /etc/shadow         # userdel recusa: ha processos com UID 0
+usermod -L -e 1 -s /usr/sbin/nologin estagiario       # bloqueia, expira, sem shell
+pkill -u teste; userdel -r teste
+passwd -l deploy
+passwd -l root
+pwck -r; grpck -r
+\end{lstlisting}
+
+\campo{Verificação / evidência} Só \texttt{UID 0: root}; o Lynis passou a 0
+\textit{warnings}. Na reanálise, \texttt{suporte} e \texttt{estagiario}
+foram recusados no SSH. Arquivos \texttt{05\_contas.txt} e
+\texttt{10\_credenciais\_depois.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{6. Privilégios administrativos}{Verifique quem possui acesso ao sudo e
+retire privilégios que não sejam necessários.}
+
+\campo{O que foi encontrado} Grupo \texttt{sudo} com \texttt{analista} e
+\texttt{estagiario}; arquivo \texttt{/etc/sudoers.d/teste} com
+\texttt{teste ALL=(ALL) NOPASSWD: ALL}. No teste, \texttt{sudo -n id} como
+\texttt{teste} retornou \texttt{uid=0(root)} sem pedir senha.
+
+\campo{O que foi feito} Mantido no \texttt{sudo} apenas o administrador
+\texttt{analista}; removida a regra \texttt{NOPASSWD}.
+
+\begin{lstlisting}
+# verificacao
+getent group sudo wheel adm
+ls -l /etc/sudoers.d
+grep -r NOPASSWD /etc/sudoers /etc/sudoers.d/
+# correcao
+gpasswd -d estagiario sudo
+rm -f /etc/sudoers.d/teste
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{getent group sudo} mostra
+\texttt{sudo:x:27:analista}, e o \texttt{grep NOPASSWD} não encontra
+nenhuma regra. Arquivos \texttt{06\_sudo.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{7. Permissões de arquivos}{Procure arquivos e diretórios com permissões
+excessivas e ajuste quando necessário.}
+
+\campo{O que foi encontrado} \texttt{/opt/scripts/backup.sh} com permissão
+777, executado pelo root no cron a cada 5 minutos (qualquer usuário poderia
+virar root); \texttt{/srv/backup} com 777 e um arquivo confidencial;
+\textit{homes} com 755.
+
+\campo{O que foi feito} Script do cron só do root (700); backup 750/640;
+\textit{homes} 750; \texttt{UMASK 027} e \texttt{HOME\_MODE 0750} para as
+contas novas.
+
+\begin{lstlisting}
+# verificacao
+find / -xdev -type f -perm -o+w 2>/dev/null                     # arquivos gravaveis por todos
+find / -xdev -type d -perm -o+w ! -perm -1000 2>/dev/null       # diretorios sem sticky bit
+find / -xdev \( -nouser -o -nogroup \) 2>/dev/null
+ls -ld /home/* ; cat /etc/cron.d/*
+# correcao
+chown root:root /opt/scripts/backup.sh && chmod 700 /opt/scripts/backup.sh
+chown -R root:root /srv/backup && chmod 750 /srv/backup && chmod 640 /srv/backup/*
+for h in /home/*; do chmod 750 "$h"; done
+sed -i 's/^UMASK.*/UMASK\t\t027/' /etc/login.defs
+echo -e 'HOME_MODE\t0750' >> /etc/login.defs
+\end{lstlisting}
+
+\campo{Verificação / evidência} Os dois \texttt{find} passaram a não
+retornar nenhum arquivo. Arquivos \texttt{07\_permissoes.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{8. Senhas}{Revise a política de senhas. Verifique os requisitos de
+tamanho, qualidade e uso de senhas padrão.}
+
+\campo{O que foi encontrado} Nenhum controle de qualidade
+(\texttt{pam\_pwquality} ausente), senhas que nunca expiram
+(\texttt{PASS\_MAX\_DAYS 99999}) e senhas fracas ou padrão descobertas em
+teste por dicionário: \texttt{root:toor}, \texttt{suporte:suporte},
+\texttt{estagiario:123456} e \texttt{teste:teste123}.
+
+\campo{O que foi feito} Instalado o \texttt{pwquality} (mínimo de 12
+caracteres, com maiúscula, minúscula, número e símbolo, e teste de
+dicionário); validade de 90 dias; contas com senha fraca removidas ou
+bloqueadas (item 5); senha do administrador trocada já sob a nova política.
+
+\begin{lstlisting}
+# verificacao
+grep -E '^PASS_' /etc/login.defs
+awk -F: '$2=="" {print "SEM SENHA:", $1}' /etc/shadow
+chage -l analista
+grep pam_pwquality /etc/pam.d/common-password
+# correcao
+apt-get install -y libpam-pwquality
+cat > /etc/security/pwquality.conf <<'EOF'
+minlen = 12
+dcredit = -1
+ucredit = -1
+lcredit = -1
+ocredit = -1
+minclass = 3
+maxrepeat = 3
+dictcheck = 1
+usercheck = 1
+enforce_for_root
+retry = 3
+EOF
+sed -i 's/^PASS_MAX_DAYS.*/PASS_MAX_DAYS\t90/; s/^PASS_MIN_DAYS.*/PASS_MIN_DAYS\t1/; s/^PASS_WARN_AGE.*/PASS_WARN_AGE\t14/' /etc/login.defs
+chage -M 90 -m 1 -W 14 analista
+sudo passwd analista          # nova senha ja sob a politica
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{chage -l analista} mostra expiração
+em 03/03/2027. Na troca de senha, o sistema recusou senhas sem maiúscula,
+sem minúscula e uma senha previsível (\textit{dictionary check}), e só
+aceitou uma senha que cumpria todos os requisitos. Arquivos
+\texttt{08\_senhas.txt} e \texttt{08b\_teste\_pwquality.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{9. Tentativas de login}{Verifique se existe alguma proteção contra
+tentativas repetidas de autenticação. Considere ferramentas como Fail2ban,
+quando apropriado.}
+
+\campo{O que foi encontrado} Sem \texttt{fail2ban} e sem
+\texttt{pam\_faillock}. Foi possível fazer 72 tentativas de senha a partir
+da máquina de análise. Só houve atraso causado pelo
+\texttt{PerSourcePenalties} nativo do OpenSSH 10, contornado com uma pausa
+de 8 segundos entre as tentativas.
+
+\campo{O que foi feito} Instalado o \texttt{fail2ban} protegendo o SSH (5
+falhas em 10 minutos geram bloqueio de 10 minutos), somado ao
+\texttt{ufw limit 22/tcp} (item 3) e ao \texttt{MaxAuthTries 3} (item 4).
+
+\begin{lstlisting}
+# verificacao
+grep -c 'Failed password' /var/log/auth.log
+systemctl status fail2ban --no-pager
+fail2ban-client status sshd
+grep -E 'pam_faillock|pam_tally' /etc/pam.d/*
+# correcao
+apt-get install -y fail2ban python3-systemd
+cat > /etc/fail2ban/jail.local <<'EOF'
+[DEFAULT]
+bantime  = 10m
+findtime = 10m
+maxretry = 5
+backend  = systemd
+ignoreip = 127.0.0.1/8 ::1 10.0.2.2
+
+[sshd]
+enabled = true
+EOF
+systemctl enable fail2ban && systemctl restart fail2ban
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{fail2ban-client status sshd} mostra
+\texttt{Banned IP list: 192.168.56.1}, o IP da máquina de análise. Na
+reanálise, depois de 3 senhas erradas, as conexões seguintes expiraram
+(\textit{timeout}). Arquivos \texttt{09\_login.txt} e
+\texttt{10\_credenciais\_depois.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{10. Parâmetros de rede e kernel}{Revise parâmetros de segurança
+relacionados à rede e ao kernel, incluindo encaminhamento de pacotes e
+proteção contra spoofing.}
+
+\campo{O que foi encontrado} \texttt{ip\_forward=1}, \texttt{rp\_filter=0}
+(sem proteção contra \textit{spoofing}), \texttt{accept\_redirects=1},
+\texttt{send\_redirects=1}, \texttt{accept\_source\_route=1},
+\texttt{log\_martians=0} e \texttt{randomize\_va\_space=0} (ASLR
+desligado).
+
+\campo{O que foi feito} Arquivo \texttt{/etc/sysctl.d/99-hardening.conf} com
+valores seguros e bloqueio de protocolos de rede sem uso. Após o reboot,
+descobriu-se que o UFW sobrescrevia o \texttt{log\_martians} com o próprio
+\texttt{/etc/ufw/sysctl.conf}, que também foi corrigido.
+
+\begin{lstlisting}
+# verificacao
+sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.ipv4.conf.all.accept_redirects \
+       net.ipv4.conf.all.send_redirects net.ipv4.conf.all.accept_source_route \
+       net.ipv4.conf.all.log_martians net.ipv4.tcp_syncookies kernel.randomize_va_space
+# correcao
+cat > /etc/sysctl.d/99-hardening.conf <<'EOF'
+net.ipv4.ip_forward = 0
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.secure_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.conf.default.log_martians = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+net.ipv4.tcp_syncookies = 1
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_source_route = 0
+kernel.randomize_va_space = 2
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+kernel.sysrq = 0
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+fs.suid_dumpable = 0
+EOF
+rm -f /etc/sysctl.d/99-lab-inseguro.conf
+sysctl --system
+sed -i 's|^#\?net/ipv4/conf/all/log_martians=.*|net/ipv4/conf/all/log_martians=1|' /etc/ufw/sysctl.conf
+ufw reload
+printf 'install dccp /bin/false\ninstall sctp /bin/false\ninstall rds /bin/false\ninstall tipc /bin/false\n' \
+  > /etc/modprobe.d/hardening-protocolos.conf
+\end{lstlisting}
+
+\campo{Verificação / evidência} Após o reboot: \texttt{ip\_forward = 0},
+\texttt{rp\_filter = 1}, \textit{redirects} e \textit{source route} em 0,
+\texttt{randomize\_va\_space = 2} e \texttt{log\_martians = 1} (este
+confirmado após um segundo reboot). Arquivos \texttt{10\_kernel.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{11. Logs e auditoria}{Confira os registros do sistema e verifique se
+eventos importantes, como tentativas de login e ações administrativas, são
+registrados.}
+
+\campo{O que foi encontrado} O \texttt{rsyslog} registrava logins e
+\texttt{sudo} em \texttt{/var/log/auth.log}, mas não havia auditoria de
+alterações em arquivos críticos (\texttt{auditd} ausente) nem registro do
+firewall.
+
+\campo{O que foi feito} Instalado o \texttt{auditd}, com regras para
+contas, \texttt{sudoers}, configuração do SSH e comandos executados como
+root; ligado o \textit{log} do UFW (item 3).
+
+\begin{lstlisting}
+# verificacao
+systemctl status rsyslog auditd --no-pager
+grep 'Failed password' /var/log/auth.log | tail
+grep 'sudo:' /var/log/auth.log | tail
+last -n 10
+# correcao
+apt-get install -y auditd audispd-plugins
+cat > /etc/audit/rules.d/hardening.rules <<'EOF'
+-w /etc/passwd   -p wa -k identidade
+-w /etc/shadow   -p wa -k identidade
+-w /etc/group    -p wa -k identidade
+-w /etc/gshadow  -p wa -k identidade
+-w /etc/sudoers   -p wa -k sudoers
+-w /etc/sudoers.d -p wa -k sudoers
+-w /etc/ssh/sshd_config   -p wa -k ssh
+-w /etc/ssh/sshd_config.d -p wa -k ssh
+-w /var/log/auth.log -p wa -k logs
+-w /usr/bin/sudo -p x -k uso_sudo
+-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k comandos_root
+EOF
+systemctl enable --now auditd && augenrules --load
+auditctl -l
+# consulta: ausearch -k identidade ; ausearch -k comandos_root
+\end{lstlisting}
+
+\campo{Verificação / evidência} O \texttt{auditctl -l} lista as 11 regras.
+O \texttt{auth.log} registra as tentativas de login vindas de 192.168.56.1
+e as ações administrativas, por exemplo
+\texttt{sudo: analista : ... USER=root ; COMMAND=/usr/sbin/reboot}.
+Arquivos \texttt{09\_login.txt} e \texttt{11\_logs.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{12. Arquivos sensíveis}{Verifique a proteção de arquivos que armazenam
+configurações, credenciais, chaves ou outras informações importantes.}
+
+\campo{O que foi encontrado} \texttt{/etc/shadow} com permissão 644 (os
+\textit{hashes} podiam ser lidos por qualquer usuário, o que foi comprovado
+logado como \texttt{deploy}); \texttt{/var/www/html/config.php.bak} público
+na web com a senha da conta \texttt{deploy}; chave privada
+\texttt{/home/deploy/.ssh/id\_rsa} com 644.
+
+\campo{O que foi feito} \texttt{shadow} e \texttt{gshadow} passaram a 640
+(\texttt{root:shadow}); o backup de configuração saiu da raiz web; a chave
+privada passou a 600; foi adicionado um aviso legal nos \textit{banners}.
+
+\begin{lstlisting}
+# verificacao
+ls -l /etc/passwd /etc/shadow /etc/group /etc/gshadow /etc/sudoers
+ls -l /etc/ssh/ /root/.ssh /home/*/.ssh
+find /home /root -name 'id_*' -exec ls -l {} \;
+curl -I http://192.168.56.10/config.php.bak          # a partir da maquina de analise
+# correcao
+chown root:shadow /etc/shadow /etc/gshadow && chmod 640 /etc/shadow /etc/gshadow
+mv /var/www/html/config.php.bak /root/hardening-backup/
+chmod 700 /home/deploy/.ssh && chmod 600 /home/deploy/.ssh/id_rsa
+echo "Acesso restrito a usuarios autorizados. Todas as acoes sao registradas." | tee /etc/issue /etc/issue.net
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{-rw-r----- root shadow /etc/shadow};
+\texttt{GET /config.php.bak} passou a retornar \texttt{404 Not Found}; a
+chave ficou \texttt{-rw-------}. Arquivos \texttt{12\_sensiveis.txt} e
+\texttt{09\_config\_bak\_depois.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{13. Protocolos inseguros}{Identifique protocolos antigos ou inseguros
+em uso e avalie se podem ser desativados ou substituídos por alternativas
+seguras.}
+
+\campo{O que foi encontrado} FTP (21) com acesso anônimo, confirmado com
+login e listagem de arquivos; Telnet (23); rpcbind (111/tcp e udp); web só
+em HTTP, com a versão exposta (\texttt{Apache/2.4.66 (Ubuntu)}).
+
+\campo{O que foi feito} FTP, Telnet e rpcbind removidos (substituídos por
+SSH/SFTP); HTTPS habilitado no Apache; versão do servidor ocultada e
+listagem de diretórios desligada.
+
+\begin{lstlisting}
+# verificacao
+ss -tulpn | grep -E ':(21|23|25|69|80|110|111|139|143|445|512|513|514)\b'
+dpkg -l | grep -Ei 'telnet|ftp|rsh|rlogin|tftp|nis|talk|xinetd'
+curl -v ftp://anonymous:anonymous@192.168.56.10/      # a partir da maquina de analise
+curl -sI http://192.168.56.10 | grep -i server
+# correcao
+systemctl disable --now inetutils-inetd vsftpd rpcbind rpcbind.socket
+apt-get purge -y telnetd inetutils-telnetd inetutils-inetd vsftpd rpcbind
+systemctl mask rpcbind.service rpcbind.socket
+cat > /etc/apache2/conf-available/zz-hardening.conf <<'EOF'
+ServerName ubuntu-lab
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+<Directory /var/www/>
+    Options -Indexes
+</Directory>
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+EOF
+a2enmod headers ssl && a2enconf zz-hardening && a2ensite default-ssl
+apache2ctl configtest && systemctl reload apache2
+\end{lstlisting}
+
+\campo{Verificação / evidência} O FTP anônimo deu \texttt{Connection timed
+out}; o \texttt{nmap} mostra apenas 22, 80 e 443; o cabeçalho passou a
+\texttt{Server: Apache}. O nome \texttt{zz-} foi necessário porque o
+\texttt{security.conf} do Ubuntu era lido depois e anulava a primeira
+versão do ajuste. Arquivos \texttt{13\_protocolos.txt},
+\texttt{08\_ftp\_anonimo\_depois.txt} e \texttt{07\_nmap\_depois.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{14. Arquivos com permissões especiais}{Verifique arquivos SUID e SGID e
+avalie se as permissões especiais são realmente necessárias.}
+
+\campo{O que foi encontrado} 16 binários SUID e 6 SGID. Dois não se
+justificavam: \texttt{/usr/bin/find}, que permitiu virar root a partir da
+conta \texttt{deploy} (\texttt{euid=0(root)}), e \texttt{/usr/bin/ntfs-3g}
+(o servidor não monta NTFS). Os demais (\texttt{passwd}, \texttt{su},
+\texttt{sudo}, \texttt{mount}, \texttt{chage}, \texttt{unix\_chkpwd} etc.)
+são padrão do sistema e necessários.
+
+\campo{O que foi feito} SUID removido de \texttt{find} e \texttt{ntfs-3g}.
+
+\begin{lstlisting}
+# verificacao
+find / -xdev -perm -4000 -type f -exec ls -l {} \; 2>/dev/null     # SUID
+find / -xdev -perm -2000 -type f -exec ls -l {} \; 2>/dev/null     # SGID
+# prova do risco (como usuario comum): find . -exec /bin/sh -p -c id \; -quit
+# correcao
+chmod u-s /usr/bin/find
+chmod u-s /usr/bin/ntfs-3g
+\end{lstlisting}
+
+\campo{Verificação / evidência} \texttt{find} e \texttt{ntfs-3g} não
+aparecem mais na lista de SUID. Arquivos \texttt{14\_suid.txt} e
+\texttt{06\_escalada\_privilegio\_antes.txt}.
+
+\campo{Status} \marcado~Verificado \quad \marcado~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\itemck{15. Verificação final}{Depois das alterações, repita as verificações que
+forem possíveis e compare o resultado com o estado inicial da máquina.}
+
+\campo{O que foi encontrado} Antes: 5 portas abertas, 4 credenciais fracas
+(2 com UID 0), 5 caminhos até root e Lynis com \textit{Hardening index} 61,
+2 \textit{warnings} e 51 sugestões.
+
+\campo{O que foi feito} Reboot da VM, repetição da coleta, comparação com
+\texttt{diff}, nova auditoria do Lynis e repetição dos mesmos ataques a
+partir da máquina de análise.
+
+\begin{lstlisting}
+# na VM
+sudo reboot
+sudo bash coleta.sh depois && bash coleta.sh diff
+grep hardening_index /var/log/lynis-report.dat
+# na maquina de analise (Windows)
+nmap -sV -sC -p- -T4 192.168.56.10
+curl -v ftp://anonymous:anonymous@192.168.56.10/
+curl -i http://192.168.56.10/config.php.bak
+ssh root@192.168.56.10                 # e as demais credenciais descobertas
+\end{lstlisting}
+
+\campo{Verificação / evidência} Depois: 3 portas (22, 80, 443); todos os
+ataques repetidos falharam; Lynis com índice \textbf{76}, \textbf{0
+warnings} e 30 sugestões. Arquivos \texttt{diff\_antes\_depois.txt},
+\texttt{17\_lynis\_indice.txt} e \texttt{07} a \texttt{10} de
+\texttt{evidencias/pentest/}.
+
+\campo{Status} \marcado~Verificado \quad \vazio~Corrigido \quad \vazio~Não se aplica
+
+% ===========================================================================
+\vspace{0.4cm}
+{\large\textbf{Ao finalizar}}
+
+\campo{Principais problemas} segunda conta com UID 0; login de root pelo SSH
+com senha fraca; senha de sistema exposta em arquivo público no servidor web;
+SUID no \texttt{find} e script gravável executado pelo root (escalada de
+privilégio); \texttt{/etc/shadow} legível; contas indevidas com
+\texttt{sudo}; FTP anônimo, Telnet e rpcbind; firewall desligado; nenhuma
+proteção contra tentativas de login.
+
+\campo{Mudanças realizadas} atualização do sistema e atualizações
+automáticas; remoção e bloqueio de contas indevidas; \texttt{sudo} restrito
+ao administrador; SSH sem root e restrito a um usuário; UFW com política de
+negação; \texttt{fail2ban}; política de senhas com \texttt{pwquality} e
+validade; remoção de FTP, Telnet e rpcbind; HTTPS; correção de permissões e
+de SUID; \texttt{sysctl} seguro; \texttt{auditd}.
+
+\campo{Problemas que permaneceram} autenticação por senha no SSH (só para o
+administrador, mitigada por \texttt{AllowUsers}, \texttt{fail2ban},
+\texttt{ufw limit} e senha forte; o ideal é usar chaves); certificado HTTPS
+autoassinado; 3 atualizações em liberação gradual; versão do OpenSSH
+visível no \textit{banner}; 30 sugestões do Lynis fora do escopo (senha no
+GRUB, partições separadas para \texttt{/home} e \texttt{/var}, AIDE,
+antimalware).
+
+\campo{Conclusão} a máquina passou de um estado em que qualquer pessoa na
+rede chegava a root sem credenciais para um estado em que todos os ataques
+reproduzidos falharam, com apenas SSH, HTTP e HTTPS expostos, e com o índice
+do Lynis subindo de 61 para 76, sem \textit{warnings}. As configurações
+foram confirmadas após reboot. A segurança precisa ser mantida com
+atualizações e reavaliações periódicas.
+
+\textit{Observação: nenhum item foi marcado como ``não se aplica'', pois o
+cenário continha falhas nos quinze itens. Os arquivos de evidência citados
+estão nas pastas \texttt{evidencias/antes/}, \texttt{evidencias/depois/} e
+\texttt{evidencias/pentest/}.}
+
+\end{document}

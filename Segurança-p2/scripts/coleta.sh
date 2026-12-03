@@ -68,7 +68,7 @@ cab 01_atualizacoes.txt "Item 1 - Atualizacoes do sistema"
 if command -v apt >/dev/null; then
     run 01_atualizacoes.txt "apt update -qq"
     run 01_atualizacoes.txt "apt list --upgradable 2>/dev/null"
-    run 01_atualizacoes.txt "echo \"Total pendente: \$(apt list --upgradable 2>/dev/null | grep -c upgradable)\""
+    run 01_atualizacoes.txt "echo \"Total pendente: \$(apt list --upgradable 2>/dev/null | grep -c '\\[')\""
 elif command -v yum >/dev/null; then
     run 01_atualizacoes.txt "yum check-update"
 fi
@@ -187,8 +187,12 @@ run 16_extras.txt "grep -r HISTFILE /etc/profile /etc/profile.d/ /etc/bash.bashr
 if command -v lynis >/dev/null; then
     echo "[*] Rodando lynis (pode demorar alguns minutos)..."
     lynis audit system --quiet --no-colors > "$OUT/17_lynis.txt" 2>&1
-    grep -i 'hardening index' /var/log/lynis-report.dat "$OUT/17_lynis.txt" 2>/dev/null \
+    grep -iE 'hardening[ _]index' /var/log/lynis-report.dat "$OUT/17_lynis.txt" 2>/dev/null \
         > "$OUT/17_lynis_indice.txt"
+    {
+        echo "warnings: $(grep -c '^warning\[\]=' /var/log/lynis-report.dat)"
+        echo "sugestoes: $(grep -c '^suggestion\[\]=' /var/log/lynis-report.dat)"
+    } >> "$OUT/17_lynis_indice.txt"
     cp /var/log/lynis-report.dat "$OUT/17_lynis-report.dat" 2>/dev/null
 else
     echo "lynis nao instalado (sudo apt install lynis)" > "$OUT/17_lynis.txt"

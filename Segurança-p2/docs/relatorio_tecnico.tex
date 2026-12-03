@@ -14,16 +14,22 @@
 \usepackage{listings}
 \usepackage{longtable}
 \usepackage{array}
+\usepackage{caption}
+\usepackage[htt]{hyphenat}
 \usepackage[hidelinks]{hyperref}
 
 \onehalfspacing
 \setlength{\parindent}{1.25cm}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{3em}
 
-% Marcador do que ainda precisa ser preenchido após a atividade prática
-\newcommand{\pendente}[1]{\textbf{\textcolor{red}{[PREENCHER: #1]}}}
+% Quadros de evidência (saídas de ferramentas)
+\DeclareCaptionType[fileext=loq]{quadro}[Quadro][Lista de quadros]
+\captionsetup[quadro]{labelsep=endash,font=small}
+\captionsetup[table]{labelsep=endash,font=small}
 
 \lstset{
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\scriptsize,
   breaklines=true,
   frame=single,
   columns=fullflexible,
@@ -33,7 +39,10 @@
            {ô}{{\^o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c c}}1
            {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1
            {Ú}{{\'U}}1 {Ç}{{\c C}}1 {Ã}{{\~A}}1 {Õ}{{\~O}}1
+           {→}{{$\rightarrow$}}1
 }
+
+\newcommand{\fonte}[1]{\par\vspace{0.15cm}{\footnotesize Fonte: #1}\par\vspace{0.2cm}}
 
 \begin{document}
 
@@ -75,10 +84,10 @@ Aracaju -- SE -- 2026
 A crescente dependência de sistemas computacionais para o armazenamento e o
 processamento de informações torna a avaliação periódica da segurança desses
 sistemas uma atividade indispensável. Servidores Linux, amplamente empregados
-em ambientes corporativos e acadêmicos, são frequentemente instalados com
-configurações padrão que privilegiam a facilidade de uso em detrimento da
-segurança, o que pode deixar serviços desnecessários expostos, contas com
-privilégios excessivos e mecanismos de proteção desativados.
+em ambientes corporativos e acadêmicos, são frequentemente mantidos com
+configurações que privilegiam a facilidade de uso em detrimento da segurança,
+o que pode deixar serviços desnecessários expostos, contas com privilégios
+excessivos e mecanismos de proteção desativados.
 
 Nesse contexto, duas práticas se complementam. O teste de intrusão
 (\textit{Pentest}) consiste na avaliação técnica e autorizada de um sistema
@@ -86,21 +95,26 @@ com o objetivo de identificar e comprovar fragilidades sob a perspectiva de um
 atacante (WEIDMAN, 2014). O \textit{Hardening}, por sua vez, corresponde ao
 conjunto de medidas adotadas para reduzir a superfície de ataque e fortalecer
 a configuração do sistema, de modo que as fragilidades encontradas deixem de
-existir ou tenham seu impacto reduzido (SCARFONE; JANSEN; TRACY, 2008). Enquanto o
-\textit{Pentest} responde à pergunta ``onde o sistema é vulnerável?'', o
-\textit{Hardening} responde ``o que deve ser feito para reduzir esse risco?'',
-e a etapa de validação comprova se as medidas surtiram efeito.
+existir ou tenham seu impacto reduzido (SCARFONE; JANSEN; TRACY, 2008).
+Enquanto o \textit{Pentest} responde à pergunta ``onde o sistema é
+vulnerável?'', o \textit{Hardening} responde ``o que deve ser feito para
+reduzir esse risco?'', e a etapa de validação comprova se as medidas surtiram
+efeito.
 
-Este relatório documenta a atividade prática realizada em uma máquina Linux
-disponibilizada no laboratório da disciplina, em ambiente controlado e
-isolado da rede da instituição. A análise seguiu o roteiro de verificação de
-quinze itens proposto pelo professor (LIMA, 2026), contemplando atualizações, serviços,
-firewall, SSH, contas, privilégios, permissões, política de senhas, proteção
-contra tentativas de login, parâmetros de kernel, registros de auditoria,
-arquivos sensíveis, protocolos inseguros e arquivos com permissões especiais.
-O propósito é registrar o estado inicial da máquina, os achados, as medidas
-aplicadas e a comparação entre os cenários anterior e posterior ao
-\textit{Hardening}.
+Como não foi disponibilizada uma máquina virtual pronta para a atividade, a
+equipe construiu o próprio ambiente controlado: uma máquina virtual Ubuntu
+Server 26.04.1 LTS no VirtualBox, ligada ao computador da equipe por uma rede
+virtual \textit{host-only}, sem exposição à rede da instituição. Uma
+instalação recente do Ubuntu Server já é relativamente segura; por isso, a
+equipe aplicou de forma deliberada e documentada um conjunto de
+configurações inseguras comuns em servidores reais (Apêndice~C), cobrindo os
+quinze itens do roteiro de verificação proposto pelo professor (LIMA, 2026).
+Em seguida, a máquina foi analisada e atacada como se fosse desconhecida,
+corrigida e analisada novamente.
+
+O propósito deste relatório é registrar o estado inicial da máquina, os
+achados, os testes realizados, as medidas aplicadas e a comparação entre os
+cenários anterior e posterior ao \textit{Hardening}.
 
 % ---------------------------------------------------------------------------
 \section{Objetivos}
@@ -128,30 +142,62 @@ resultados obtidos.
 \section{Descrição do ambiente}
 % ---------------------------------------------------------------------------
 
-A atividade foi realizada exclusivamente no ambiente de laboratório
-disponibilizado pelo professor. As características do ambiente estão
-registradas na Tabela~\ref{tab:ambiente}.
+O ambiente foi montado em 03/12/2026 no computador de um dos integrantes. As
+características estão registradas na Tabela~\ref{tab:ambiente}.
 
 \begin{table}[h]
 \centering
 \caption{Características do ambiente de laboratório}
 \label{tab:ambiente}
-\begin{tabular}{|p{5cm}|p{9cm}|}
+\begin{tabular}{|P{4.2cm}|P{9.8cm}|}
 \hline
 \textbf{Item} & \textbf{Descrição} \\ \hline
-Máquina alvo & \pendente{nome da VM / distribuição} \\ \hline
-Sistema operacional e versão & \pendente{saída de cat /etc/os-release} \\ \hline
-Kernel & \pendente{saída de uname -r} \\ \hline
-Endereço IP no laboratório & \pendente{saída de ip a} \\ \hline
-Máquina de análise & \pendente{ex.: Kali Linux, versão e ferramentas} \\ \hline
-Tipo de rede & \pendente{Host-only / Internal / outra} \\ \hline
-Recursos & \pendente{CPU, RAM, disco} \\ \hline
+Máquina alvo & VM \texttt{ubuntu-lab} no Oracle VirtualBox 7.2.22 \\ \hline
+Sistema operacional & Ubuntu Server 26.04.1 LTS (Resolute Raccoon), instalação
+mínima com OpenSSH \\ \hline
+Kernel & Linux 7.0.0-44-generic x86\_64 \\ \hline
+Endereço IP & 192.168.56.10/24 (\textit{host-only}, \texttt{enp0s8});
+10.0.2.15 (NAT, \texttt{enp0s3}) \\ \hline
+Máquina de análise & Windows 11 (hospedeiro), IP 192.168.56.1, com Nmap 7.80,
+curl 8, cliente OpenSSH 9.5 e PowerShell 5.1 \\ \hline
+Tipo de rede & \textit{Host-only} (testes) + NAT (somente saída, para
+instalar pacotes) \\ \hline
+Recursos & 2 vCPU, 2 GB de RAM, disco virtual de 25 GB (LVM) \\ \hline
 \end{tabular}
+\fonte{elaborada pela equipe a partir de \texttt{00\_ambiente.txt}.}
 \end{table}
 
-\pendente{descrever como o ambiente foi isolado (tipo de rede virtual,
-ausência de acesso à rede da universidade) e incluir um diagrama simples da
-topologia, caso haja mais de uma máquina.}
+A topologia é apresentada no Quadro~\ref{q:topologia}. Todos os testes de
+intrusão partiram da máquina de análise pela rede \textit{host-only}
+192.168.56.0/24, que existe apenas entre o hospedeiro e a VM e não é
+roteada para nenhuma outra rede. A placa NAT permite somente conexões de
+saída da VM (atualização de pacotes); nenhuma porta da VM fica acessível a
+partir da rede física, com exceção de um redirecionamento restrito ao
+\texttt{127.0.0.1:2222} do hospedeiro, usado para a administração por SSH.
+Foram tirados \textit{snapshots} da VM antes de cada etapa
+(01-instalacao-limpa, 02-cenario-vulneravel, 03-pentest-concluido e
+04-hardening-concluido), o que permite reverter qualquer alteração.
+
+\begin{quadro}[h]
+\caption{Topologia do laboratório}
+\label{q:topologia}
+\begin{lstlisting}[columns=fixed,basicstyle=\ttfamily\footnotesize]
+ +---------------------------------------------+
+ | Hospedeiro Windows 11 (maquina de analise)  |
+ | nmap 7.80, curl, ssh, PowerShell            |
+ +---------------------------------------------+
+     | 192.168.56.1                 | 127.0.0.1:2222
+     | rede host-only               | NAT (so administracao;
+     | 192.168.56.0/24              |      VM -> internet: so saida)
+     | (testes de intrusao)         |
+     | 192.168.56.10 (enp0s8)       | 10.0.2.15:22 (enp0s3)
+ +---------------------------------------------+
+ | VM ubuntu-lab - Ubuntu Server 26.04.1 LTS   |
+ | VirtualBox 7.2 - 2 vCPU, 2 GB RAM, 25 GB    |
+ +---------------------------------------------+
+\end{lstlisting}
+\fonte{elaborado pela equipe.}
+\end{quadro}
 
 % ---------------------------------------------------------------------------
 \section{Metodologia}
@@ -159,31 +205,27 @@ topologia, caso haja mais de uma máquina.}
 
 A atividade foi conduzida em cinco etapas sequenciais, baseadas nas fases de
 planejamento, descoberta, ataque e relato descritas no guia NIST SP 800-115
-(SCARFONE \textit{et al.}, 2008) e adaptadas ao roteiro de verificação da disciplina:
+(SCARFONE \textit{et al.}, 2008) e no roteiro da disciplina (LIMA, 2026):
 
 \begin{enumerate}
-  \item \textbf{Preparação:} criação de um \textit{snapshot} da máquina
-        virtual, confirmação do isolamento da rede e registro do estado
-        inicial do sistema antes de qualquer alteração.
-  \item \textbf{Reconhecimento:} levantamento de portas, serviços, versões,
-        usuários e configurações, tanto a partir da máquina de análise
-        (varredura de rede) quanto localmente na máquina alvo.
-  \item \textbf{Análise:} avaliação de cada item do roteiro de verificação,
-        documentação dos achados com evidências e classificação da
+  \item \textbf{Preparação:} criação da VM (script \texttt{criar\_vm.ps1}),
+        instalação do Ubuntu Server, configuração da rede \textit{host-only}
+        com IP fixo, aplicação do cenário inseguro
+        (\texttt{cenario\_vulneravel.sh}, Apêndice~C) e \textit{snapshot}.
+  \item \textbf{Reconhecimento:} varredura de rede a partir da máquina de
+        análise (Nmap) e coleta local do estado inicial com o script
+        somente de leitura \texttt{coleta.sh} (Apêndice~A), que gera um
+        arquivo por item do roteiro, e auditoria com o Lynis.
+  \item \textbf{Análise e testes:} exploração dos achados a partir da
+        máquina de análise, documentação com evidências e classificação da
         criticidade.
-  \item \textbf{Correção:} aplicação das medidas de \textit{Hardening}
-        pertinentes, com cópia de segurança de cada arquivo de configuração
-        alterado.
-  \item \textbf{Validação:} repetição das verificações e comparação entre o
-        estado inicial e o estado final.
+  \item \textbf{Correção:} aplicação das medidas com o script
+        \texttt{hardening.sh} (Apêndice~D), que guarda cópia de
+        \texttt{/etc} e de cada arquivo alterado antes de modificá-lo.
+  \item \textbf{Validação:} reinicialização da VM, nova coleta
+        (\texttt{coleta.sh depois}), comparação com \texttt{diff -r},
+        nova auditoria do Lynis e repetição dos mesmos ataques.
 \end{enumerate}
-
-Para garantir a comparabilidade entre os cenários, a coleta de evidências foi
-automatizada por um \textit{script} somente de leitura (Apêndice~A), executado
-uma vez antes e outra depois das alterações. Cada execução gera um arquivo por
-item do roteiro em \texttt{\textasciitilde/evidencias/antes} ou
-\texttt{\textasciitilde/evidencias/depois}, e a diferença entre os dois
-diretórios é obtida com o comando \texttt{diff -r}.
 
 As ferramentas utilizadas e suas finalidades estão listadas na
 Tabela~\ref{tab:ferramentas}.
@@ -192,186 +234,575 @@ Tabela~\ref{tab:ferramentas}.
 \centering
 \caption{Ferramentas utilizadas}
 \label{tab:ferramentas}
-\begin{tabular}{|p{3.5cm}|p{10.5cm}|}
+\begin{tabular}{|P{3.5cm}|P{10.5cm}|}
 \hline
 \textbf{Ferramenta} & \textbf{Finalidade} \\ \hline
-Nmap & Descoberta de portas abertas, serviços e versões a partir da máquina
-de análise (LYON, 2009). \\ \hline
-Lynis & Auditoria automatizada da configuração do sistema e cálculo do
-\textit{Hardening index} antes e depois (CISOFY, 2026). \\ \hline
-ss, systemctl & Identificação de portas em escuta e serviços ativos. \\ \hline
-UFW / iptables & Verificação e configuração do firewall. \\ \hline
-sshd -T & Exibição da configuração efetiva do servidor SSH (OPENBSD, 2026). \\ \hline
-chage, pwquality & Verificação e definição da política de senhas. \\ \hline
-Fail2ban & Bloqueio de endereços após tentativas repetidas de autenticação
-(FAIL2BAN, 2026). \\ \hline
-sysctl & Verificação e ajuste de parâmetros de rede e de kernel
-(THE LINUX KERNEL DOCUMENTATION, 2026). \\ \hline
-find & Localização de arquivos com permissões excessivas, SUID e SGID. \\ \hline
-\pendente{incluir/remover conforme o que foi efetivamente usado} & \\ \hline
+Nmap 7.80 & Descoberta de portas, serviços e versões
+(\texttt{nmap -sV -sC -p- -T4}) (LYON, 2009). \\ \hline
+curl & Teste de FTP anônimo e requisição do arquivo de configuração
+exposto no servidor web. \\ \hline
+OpenSSH (cliente) + \texttt{brute\_ssh.ps1} & Teste de senhas por dicionário
+no SSH e acesso com as credenciais obtidas (Apêndice~E). \\ \hline
+\texttt{coleta.sh} & Registro somente de leitura dos 15 itens do roteiro,
+antes e depois (Apêndice~A). \\ \hline
+Lynis 3.1.6 & Auditoria automatizada e cálculo do \textit{Hardening index}
+(CISOFY, 2026). \\ \hline
+ss, systemctl, sshd -T, find, sysctl, chage & Verificação local de portas,
+serviços, configuração efetiva do SSH, permissões, kernel e senhas. \\ \hline
+UFW, Fail2ban, auditd, pwquality & Medidas de proteção aplicadas no
+\textit{Hardening} (FAIL2BAN, 2026; CANONICAL, 2026). \\ \hline
+VirtualBox (\textit{snapshots}) & Preparação, isolamento e reversão do
+ambiente. \\ \hline
 \end{tabular}
+\fonte{elaborada pela equipe.}
 \end{table}
 
-Todos os testes foram restritos à máquina alvo do laboratório, sem qualquer
-ação direcionada à rede da instituição ou a terceiros.
-
-\pendente{ajustar esta seção ao que realmente foi feito no dia, caso alguma
-etapa tenha sido diferente do planejado.}
+Todos os testes foram restritos à VM \texttt{ubuntu-lab}, de propriedade da
+equipe, sem qualquer ação direcionada à rede da instituição ou a terceiros.
+Os horários das saídas do Nmap e do PowerShell estão no fuso de Brasília
+(UTC$-$3); os registros da VM estão em UTC.
 
 % ---------------------------------------------------------------------------
 \section{Reconhecimento e levantamento inicial}
 % ---------------------------------------------------------------------------
 
-\pendente{apresentar hosts identificados, portas, serviços e versões. Fontes:
-saída do nmap -sV e nmap -p- executados na máquina de análise e os arquivos
-00\_ambiente.txt e 02\_servicos.txt da pasta evidencias/antes.}
+A varredura completa das 65.535 portas TCP, executada em 03/12/2026 às 13:36
+a partir de 192.168.56.1, identificou um único host ativo (192.168.56.10,
+placa de rede VirtualBox) com cinco portas abertas
+(Tabela~\ref{tab:portas} e Quadro~\ref{q:nmap-antes}).
 
 \begin{table}[h]
 \centering
 \caption{Portas e serviços identificados no reconhecimento inicial}
-\begin{tabular}{|p{2cm}|p{2.5cm}|p{4cm}|p{5.5cm}|}
+\label{tab:portas}
+\begin{tabular}{|P{1.6cm}|P{3.8cm}|P{8.6cm}|}
 \hline
-\textbf{Porta} & \textbf{Protocolo} & \textbf{Serviço / versão} & \textbf{Observação} \\ \hline
-\pendente{} & & & \\ \hline
-\pendente{} & & & \\ \hline
+\textbf{Porta} & \textbf{Serviço / versão} & \textbf{Observação} \\ \hline
+21/tcp & vsftpd 3.0.5 & FTP em texto claro; acesso anônimo testado no T02 \\ \hline
+22/tcp & OpenSSH 10.2p1 Ubuntu & Acesso remoto; aceita senha e login de root \\ \hline
+23/tcp & Telnet (inetutils) & Protocolo em texto claro, sem criptografia \\ \hline
+80/tcp & Apache httpd 2.4.66 (Ubuntu) & Versão exposta no cabeçalho \texttt{Server} \\ \hline
+111/tcp & rpcbind 2--4 & Serviço RPC sem uso no servidor; também em 111/udp \\ \hline
 \end{tabular}
+\fonte{\texttt{evidencias/pentest/01\_nmap\_antes.txt}.}
 \end{table}
 
-Modelo de legenda para cada evidência: \textit{Figura N -- Saída do comando
-\texttt{nmap -sV <IP>} executado em DD/MM/2026, mostrando as portas abertas
-na máquina alvo antes do Hardening.}
+\begin{quadro}[h]
+\caption{Saída do \texttt{nmap -sV -sC -p- -T4 192.168.56.10} em 03/12/2026, antes do \textit{Hardening} (trecho)}
+\label{q:nmap-antes}
+\begin{lstlisting}
+Not shown: 65530 closed ports
+PORT    STATE SERVICE VERSION
+21/tcp  open  ftp     vsftpd 3.0.5
+22/tcp  open  ssh     OpenSSH 10.2p1 Ubuntu 2ubuntu3.8 (Ubuntu Linux; protocol 2.0)
+23/tcp  open  telnet
+80/tcp  open  http    Apache httpd 2.4.66 ((Ubuntu))
+|_http-server-header: Apache/2.4.66 (Ubuntu)
+111/tcp open  rpcbind 2-4 (RPC #100000)
+MAC Address: 08:00:27:A0:6A:1C (Oracle VirtualBox virtual NIC)
+\end{lstlisting}
+\fonte{\texttt{evidencias/pentest/01\_nmap\_antes.txt}.}
+\end{quadro}
+
+A coleta local (\texttt{evidencias/antes/}, 03/12/2026, 16:08 UTC)
+complementou a visão externa. Os pontos mais relevantes foram: firewall UFW
+inativo e todas as cadeias do \texttt{iptables}/\texttt{nftables} em
+\texttt{ACCEPT}; SSH com \texttt{permitrootlogin yes}, \texttt{maxauthtries 10}
+e \texttt{x11forwarding yes}; duas contas com UID 0 (\texttt{root} e
+\texttt{suporte}); cinco contas com shell interativo além do root; o
+ex-estagiário no grupo \texttt{sudo}; regra \texttt{NOPASSWD: ALL} para a
+conta \texttt{teste}; \texttt{/etc/shadow} com permissão 644; SUID em
+\texttt{/usr/bin/find}; 53 pacotes desatualizados; atualizações automáticas
+desligadas; ASLR desativado; e ausência de \texttt{fail2ban},
+\texttt{pwquality} e \texttt{auditd}. O Lynis atribuiu
+\textbf{Hardening index 61}, com 2 \textit{warnings} (ambos sobre múltiplas
+contas com UID 0) e 51 sugestões.
 
 % ---------------------------------------------------------------------------
 \section{Vulnerabilidades e achados identificados}
 % ---------------------------------------------------------------------------
 
-Cada achado foi documentado individualmente com identificador, descrição,
-evidência, condição observada, impacto, criticidade e recomendação. A
-criticidade foi classificada segundo os critérios da
-Tabela~\ref{tab:criticidade}.
+A criticidade foi classificada segundo os critérios da
+Tabela~\ref{tab:criticidade}, e a natureza de cada achado como
+\textbf{vulnerabilidade confirmada} (explorada ou comprovada por teste),
+\textbf{configuração insegura} (desvio de boa prática verificado na
+configuração, sem exploração) ou \textbf{hipótese não validada}.
 
 \begin{table}[h]
 \centering
 \caption{Critérios de classificação da criticidade}
 \label{tab:criticidade}
-\begin{tabular}{|p{2.5cm}|p{11.5cm}|}
+\begin{tabular}{|P{2.2cm}|P{11.8cm}|}
 \hline
 \textbf{Nível} & \textbf{Critério} \\ \hline
-Crítica & Permite acesso privilegiado (root) ou comprometimento total do
-sistema de forma direta, sem credenciais ou com esforço mínimo. \\ \hline
-Alta & Permite acesso não autorizado ou escalada de privilégio com esforço
-moderado, ou expõe credenciais e dados sensíveis. \\ \hline
+Crítica & Permite acesso como root ou comprometimento total, sem credenciais
+ou com esforço mínimo. \\ \hline
+Alta & Permite acesso não autorizado ou escalada com esforço moderado, ou
+expõe credenciais e dados sensíveis. \\ \hline
 Média & Aumenta a superfície de ataque ou facilita outro ataque, mas não
 leva sozinha ao comprometimento. \\ \hline
-Baixa & Desvio de boa prática com impacto limitado ou que depende de acesso
-físico ou condições pouco prováveis. \\ \hline
+Baixa & Desvio de boa prática com impacto limitado. \\ \hline
 \end{tabular}
+\fonte{elaborada pela equipe.}
 \end{table}
 
-Os achados também foram classificados quanto à natureza:
-\textbf{vulnerabilidade confirmada} (explorada ou comprovada por teste),
-\textbf{configuração insegura} (desvio de boa prática verificado na
-configuração, sem exploração) e \textbf{hipótese não validada} (risco
-suspeito que não pôde ser comprovado no ambiente).
+A Tabela~\ref{tab:achados} resume os dezesseis achados; o detalhamento de
+cada um, com condição observada, impacto, criticidade e recomendação, segue
+logo depois.
 
-\subsection*{Modelo de registro de achado}
-
-\begin{longtable}{|p{4cm}|p{10cm}|}
+\begin{longtable}{|P{0.9cm}|P{1cm}|P{6.1cm}|P{2.6cm}|P{2.1cm}|}
+\caption{Resumo dos achados}\label{tab:achados}\\
 \hline
-\textbf{Campo} & \textbf{Descrição} \\ \hline
-Identificador & A01 \\ \hline
-Item do checklist & \pendente{ex.: 4 -- SSH} \\ \hline
-Descrição & \pendente{} \\ \hline
-Natureza & \pendente{confirmada / configuração insegura / hipótese} \\ \hline
-Evidência & \pendente{comando + figura} \\ \hline
-Condição observada & \pendente{} \\ \hline
-Impacto & \pendente{} \\ \hline
-Criticidade & \pendente{} -- justificativa: \pendente{} \\ \hline
-Recomendação & \pendente{} \\ \hline
+\textbf{ID} & \textbf{Item} & \textbf{Achado} & \textbf{Natureza} & \textbf{Criticidade} \\ \hline
+\endfirsthead
+\hline
+\textbf{ID} & \textbf{Item} & \textbf{Achado} & \textbf{Natureza} & \textbf{Criticidade} \\ \hline
+\endhead
+A01 & 5 & Conta \texttt{suporte} com UID 0 e senha igual ao nome & Confirmada (T04) & Crítica \\ \hline
+A02 & 4, 8 & Login de root pelo SSH com senha fraca (\texttt{toor}) & Confirmada (T04) & Crítica \\ \hline
+A03 & 12 & \texttt{config.php.bak} público com a senha da conta \texttt{deploy} & Confirmada (T03) & Crítica \\ \hline
+A04 & 14 & SUID em \texttt{/usr/bin/find} & Confirmada (T05) & Crítica \\ \hline
+A05 & 7 & \texttt{/opt/scripts/backup.sh} com permissão 777, executado pelo root no cron & Configuração insegura (gravação comprovada) & Crítica \\ \hline
+A06 & 6 & \texttt{teste} com \texttt{NOPASSWD: ALL}; ex-estagiário no grupo \texttt{sudo} & Confirmada (T06) & Alta \\ \hline
+A07 & 5, 8 & Contas indevidas (\texttt{estagiario}, \texttt{teste}) com senhas fracas & Confirmada (T04) & Alta \\ \hline
+A08 & 12 & \texttt{/etc/shadow} legível por todos (644) & Confirmada (T05) & Alta \\ \hline
+A09 & 13 & FTP com acesso anônimo & Confirmada (T02) & Alta \\ \hline
+A10 & 13 & Telnet e rpcbind ativos & Configuração insegura & Alta \\ \hline
+A11 & 3 & Firewall inativo, política \texttt{ACCEPT} & Configuração insegura & Alta \\ \hline
+A12 & 9 & Sem proteção contra tentativas repetidas de login & Confirmada (T04) & Média \\ \hline
+A13 & 8 & Sem \texttt{pwquality}; senhas nunca expiram (99999 dias) & Configuração insegura & Média \\ \hline
+A14 & 10 & \texttt{ip\_forward=1}, \textit{redirects} aceitos, ASLR desligado & Configuração insegura & Média \\ \hline
+A15 & 1 & 53 pacotes desatualizados e atualização automática desligada & Configuração insegura & Média \\ \hline
+A16 & 11, 13 & Sem \texttt{auditd}; Apache expõe a versão & Configuração insegura & Baixa \\ \hline
 \end{longtable}
+\fonte{\texttt{evidencias/antes/} e \texttt{evidencias/pentest/}.}
 
-\pendente{repetir a tabela para cada achado (A02, A03, ...).}
+\subsection*{A01 -- Segunda conta com UID 0}
+\textbf{Condição observada:} a conta \texttt{suporte} aparece em
+\texttt{/etc/passwd} com UID e GID 0 e diretório \texttt{/root}; o Lynis emitiu os
+\textit{warnings} AUTH-9204 e AUTH-9208. \textbf{Impacto:} quem obtém a
+senha dessa conta tem poder total (confidencialidade, integridade e
+disponibilidade), e as ações aparecem nos registros como se fossem de
+``root'', o que dificulta a auditoria. \textbf{Criticidade:} Crítica, pois
+a senha (\texttt{suporte}) foi descoberta no T04 e o login resultou em
+\texttt{uid=0(root)}. \textbf{Recomendação:} remover a conta; nenhuma conta
+além de \texttt{root} deve ter UID 0.
+
+\subsection*{A02 -- Root acessível pelo SSH com senha fraca}
+\textbf{Condição observada:} \texttt{sshd -T} mostra
+\texttt{permitrootlogin yes},
+\texttt{passwordauthentication yes} e \texttt{maxauthtries 10}. \textbf{Impacto:} acesso administrativo remoto
+direto. \textbf{Criticidade:} Crítica, pois a senha foi descoberta na 4.ª
+tentativa do T04. \textbf{Recomendação:} \texttt{PermitRootLogin no},
+restringir usuários com \texttt{AllowUsers}, reduzir \texttt{MaxAuthTries} e
+bloquear a senha do root.
+
+\subsection*{A03 -- Arquivo de configuração exposto no servidor web}
+\textbf{Condição observada:} \texttt{GET /config.php.bak} retorna
+\texttt{HTTP 200} com \texttt{\$db\_user = "deploy"} e
+\texttt{\$db\_pass = "Senha@2026"}. \textbf{Impacto:} vazamento de
+credencial reaproveitada como senha de sistema, permitindo login SSH.
+\textbf{Criticidade:} Crítica, pois não exige autenticação e foi o ponto de
+partida da cadeia de ataque que levou a root (T03 + T05).
+\textbf{Recomendação:} retirar backups e arquivos de configuração da raiz
+web, não reutilizar senhas de aplicação como senhas de sistema.
+
+\subsection*{A04 -- SUID em \texttt{find}}
+\textbf{Condição observada:} \texttt{-rwsr-xr-x root root /usr/bin/find}.
+\textbf{Impacto:} qualquer usuário local executa comandos como root com
+\texttt{find . -exec /bin/sh -p \textbackslash; -quit}.
+\textbf{Criticidade:} Crítica (escalada local comprovada no T05).
+\textbf{Recomendação:} \texttt{chmod u-s /usr/bin/find} e revisão periódica
+dos binários SUID/SGID.
+
+\subsection*{A05 -- Script gravável executado pelo root}
+\textbf{Condição observada:} o arquivo \texttt{/etc/cron.d/backup-lab}
+executa o script \texttt{backup.sh}, em \texttt{/opt/scripts}, como root a
+cada 5 minutos, e o script tem
+permissão 777; \texttt{/srv/backup} também era 777. \textbf{Impacto:}
+qualquer usuário pode inserir comandos que serão executados como root.
+\textbf{Criticidade:} Crítica. A gravação pelo usuário \texttt{deploy} foi
+comprovada no T05 (\texttt{test -w}), mas o script não foi alterado, para
+não modificar o ambiente fora das medidas documentadas.
+\textbf{Recomendação:} dono \texttt{root}, permissão 700 e nenhum arquivo
+gravável por todos.
+
+\subsection*{A06 -- Privilégios administrativos indevidos}
+\textbf{Condição observada:} \texttt{/etc/sudoers.d/teste} contém
+\texttt{teste ALL=(ALL) NOPASSWD: ALL}; o grupo \texttt{sudo} inclui
+\texttt{estagiario}. \textbf{Impacto:} as duas contas tornam-se root.
+\textbf{Criticidade:} Alta, pois exige primeiro a senha da conta, obtida no
+T04. \textbf{Recomendação:} manter no \texttt{sudo} apenas o administrador e
+eliminar regras \texttt{NOPASSWD}.
+
+\subsection*{A07 -- Contas que não deveriam existir}
+\textbf{Condição observada:} \texttt{estagiario} (comentário ``desligado em
+2025'') e \texttt{teste} ativos, com \texttt{/bin/bash} e senhas
+\texttt{123456} e \texttt{teste123}. \textbf{Impacto:} portas de entrada
+esquecidas. \textbf{Criticidade:} Alta (login comprovado no T04).
+\textbf{Recomendação:} remover contas de teste e bloquear contas de
+ex-funcionários, mantendo os arquivos para auditoria.
+
+\subsection*{A08 -- \texttt{/etc/shadow} legível}
+\textbf{Condição observada:} \texttt{-rw-r--r-- root shadow /etc/shadow}.
+\textbf{Impacto:} qualquer usuário copia os \textit{hashes} para quebra
+offline. \textbf{Criticidade:} Alta (leitura comprovada no T05, com os
+\textit{hashes} truncados na evidência). \textbf{Recomendação:} permissão
+640, dono \texttt{root:shadow}.
+
+\subsection*{A09 e A10 -- Protocolos inseguros}
+\textbf{Condição observada:} vsftpd com \texttt{anonymous\_enable=YES} e
+\texttt{write\_enable=YES}; Telnet ativo pelo \texttt{inetutils-inetd}
+(porta 23); rpcbind em 111/tcp e 111/udp. \textbf{Impacto:} FTP e Telnet
+transmitem credenciais em texto claro, e o FTP anônimo permite listar
+arquivos sem autenticação; o rpcbind amplia a superfície de ataque sem uso.
+\textbf{Criticidade:} Alta. \textbf{Recomendação:} remover os três serviços
+e usar SSH/SFTP; habilitar HTTPS no servidor web.
+
+\subsection*{A11 -- Firewall inativo}
+\textbf{Condição observada:} \texttt{ufw status: inactive}; políticas
+\texttt{ACCEPT} em \texttt{INPUT}, \texttt{FORWARD} e \texttt{OUTPUT}.
+\textbf{Impacto:} qualquer serviço que venha a escutar fica exposto.
+\textbf{Criticidade:} Alta. \textbf{Recomendação:} política padrão
+\texttt{deny} na entrada, liberando apenas os serviços necessários.
+
+\subsection*{A12 e A13 -- Tentativas de login e política de senhas}
+\textbf{Condição observada:} sem \texttt{fail2ban} nem
+\texttt{pam\_faillock}; sem \texttt{pam\_pwquality};
+\texttt{PASS\_MAX\_DAYS 99999}. \textbf{Impacto:} viabiliza o ataque por
+dicionário do T04. \textbf{Criticidade:} Média, pois sozinhas não dão
+acesso, mas foram decisivas para A01, A02 e A07.
+\textbf{Recomendação:} \texttt{fail2ban} no SSH, \texttt{pwquality} com
+mínimo de 12 caracteres e validade de 90 dias.
+
+\subsection*{A14 -- Parâmetros de rede e kernel}
+\textbf{Condição observada:} \texttt{ip\_forward=1}, \texttt{rp\_filter=0},
+\texttt{accept\_redirects=1}, \texttt{send\_redirects=1},
+\texttt{accept\_source\_route=1}, \texttt{log\_martians=0} e
+\texttt{kernel.randomize\_va\_space=0}. \textbf{Impacto:} a máquina pode
+rotear tráfego e aceitar rotas forjadas, e o ASLR desligado facilita
+\textit{exploits} de memória. \textbf{Criticidade:} Média.
+\textbf{Recomendação:} valores seguros em \texttt{/etc/sysctl.d}
+(THE LINUX KERNEL DOCUMENTATION, 2026).
+
+\subsection*{A15 e A16 -- Atualizações, auditoria e exposição de versão}
+\textbf{Condição observada:} 53 pacotes com atualização disponível (entre
+eles \texttt{systemd}, \texttt{snapd} e \texttt{vim}),
+\texttt{unattended-upgrades} desativado, \texttt{auditd} ausente e cabeçalho
+\texttt{Server: Apache/2.4.66 (Ubuntu)}. \textbf{Impacto:} correções de
+segurança não aplicadas, alterações em arquivos críticos sem registro e
+informação útil para um atacante escolher \textit{exploits}.
+\textbf{Criticidade:} Média (A15) e Baixa (A16).
+\textbf{Recomendação:} atualizar, religar atualizações automáticas, instalar
+\texttt{auditd} e configurar \texttt{ServerTokens Prod}.
 
 % ---------------------------------------------------------------------------
 \section{Testes de Pentest realizados}
 % ---------------------------------------------------------------------------
 
-\pendente{descrever cada teste realizado: o que foi avaliado, procedimento,
-resultado, limitações e relação com os achados da seção 6. Registrar apenas
-os testes efetivamente executados.}
+Os testes foram executados em 03/12/2026, entre 13:36 e 13:45, a partir de
+192.168.56.1, contra o \textit{snapshot} 02-cenario-vulneravel. A
+Tabela~\ref{tab:testes} resume cada teste e a relação com os achados.
 
-\begin{longtable}{|p{1.2cm}|p{3.3cm}|p{3.8cm}|p{3.2cm}|p{2.5cm}|}
+\begin{longtable}{|P{0.9cm}|P{3cm}|P{4.1cm}|P{3.5cm}|P{1.8cm}|}
+\caption{Testes de \textit{Pentest} realizados}\label{tab:testes}\\
 \hline
-\textbf{ID} & \textbf{Objetivo} & \textbf{Procedimento} & \textbf{Resultado} & \textbf{Achado} \\ \hline
-T01 & \pendente{} & & & \\ \hline
-T02 & \pendente{} & & & \\ \hline
+\textbf{ID} & \textbf{Objetivo} & \textbf{Procedimento} & \textbf{Resultado} & \textbf{Achados} \\ \hline
+\endfirsthead
+\hline
+\textbf{ID} & \textbf{Objetivo} & \textbf{Procedimento} & \textbf{Resultado} & \textbf{Achados} \\ \hline
+\endhead
+T01 & Mapear a superfície de ataque & \texttt{nmap -sV -sC -p- -T4} & 5 portas abertas, versões identificadas & A09--A11, A16 \\ \hline
+T02 & Testar FTP anônimo & \texttt{curl} em \texttt{ftp://} com o usuário \texttt{anonymous} & \texttt{230}, listagem de \texttt{LEIAME.txt} & A09 \\ \hline
+T03 & Procurar arquivos expostos no servidor web & \texttt{curl -i} em \texttt{/config.php.bak} & \texttt{HTTP 200} com usuário e senha & A03 \\ \hline
+T04 & Testar senhas fracas no SSH & Dicionário de 6 usuários $\times$ 8 senhas (\texttt{brute\_ssh.ps1}) & 4 credenciais válidas, 2 com UID 0 & A01, A02, A07, A12 \\ \hline
+T05 & Escalar privilégio a partir de um usuário comum & SSH como \texttt{deploy} com a senha do T03; \texttt{find -exec /bin/sh -p} & \texttt{euid=0(root)}; leitura do \texttt{/etc/shadow}; script do cron gravável & A04, A05, A08 \\ \hline
+T06 & Verificar abuso de \texttt{sudo} & SSH como \texttt{teste}; \texttt{sudo -n id} & \texttt{uid=0(root)} sem senha & A06 \\ \hline
 \end{longtable}
+\fonte{\texttt{evidencias/pentest/01} a \texttt{06}.}
+
+\begin{quadro}[h]
+\caption{T04 -- teste de senhas no SSH, 03/12/2026 (trecho; demais tentativas com ``Permission denied'')}
+\label{q:brute}
+\begin{lstlisting}
+[falha]   root : 123456
+[falha]   root : password
+[falha]   root : admin
+[SUCESSO] root : toor  ->  uid=0(root) gid=0(root) groups=0(root)
+[SUCESSO] estagiario : 123456  ->  uid=1001(estagiario) gid=1001(estagiario) groups=1001(estagiario),27(sudo)
+[SUCESSO] teste : teste123  ->  uid=1002(teste) gid=1002(teste) groups=1002(teste)
+[SUCESSO] suporte : suporte  ->  uid=0(root) gid=0(root) groups=0(root)
+\end{lstlisting}
+\fonte{\texttt{evidencias/pentest/04\_ssh\_brute\_antes.txt} e \texttt{05\_ssh\_brute\_lento\_antes.txt}.}
+\end{quadro}
+
+\begin{quadro}[h]
+\caption{T03 e T05 -- da credencial vazada na web ao root, 03/12/2026}
+\label{q:cadeia}
+\begin{lstlisting}
+$ curl -i http://192.168.56.10/config.php.bak
+HTTP/1.1 200 OK
+Server: Apache/2.4.66 (Ubuntu)
+$db_user = "deploy";
+$db_pass = "Senha@2026";
+
+$ ssh deploy@192.168.56.10          # senha obtida acima
+$ id
+uid=1003(deploy) gid=1003(deploy) groups=1003(deploy)
+$ find . -exec /bin/sh -p -c id \; -quit
+uid=1003(deploy) gid=1003(deploy) euid=0(root) groups=1003(deploy)
+$ ls -l /etc/shadow
+-rw-r--r-- 1 root shadow 1426 Dec  3 16:01 /etc/shadow
+$ ls -l /opt/scripts/backup.sh       # executado pelo root a cada 5 min (cron)
+-rwxrwxrwx 1 root root 60 Dec  3 16:01 /opt/scripts/backup.sh
+\end{lstlisting}
+\fonte{\texttt{evidencias/pentest/03\_config\_bak\_antes.txt} e \texttt{06\_escalada\_privilegio\_antes.txt}.}
+\end{quadro}
+
+\textbf{Limitações encontradas.} (1) O script \texttt{ssh-brute} do Nmap
+7.80 falhou contra o OpenSSH 10.2, porque a biblioteca SSH embutida nessa
+versão não negocia os algoritmos atuais; o teste foi refeito com o cliente
+OpenSSH do Windows (Apêndice~E). (2) Após a primeira credencial válida, o
+servidor passou a encerrar as conexões (\texttt{Connection reset}) mesmo sem
+\texttt{fail2ban}. Trata-se do recurso \texttt{PerSourcePenalties} do
+OpenSSH a partir da versão 9.8, que penaliza origens com falhas repetidas
+(OPENBSD, 2026). A segunda rodada (T04, 24 tentativas) só foi concluída com
+pausa de 8 segundos entre tentativas, o que mostra que o recurso atrasa,
+mas não impede, um ataque paciente. (3) O script do cron (A05) não foi
+modificado, apenas comprovado como gravável. (4) Não foram testadas
+vulnerabilidades de software (CVEs) nas versões identificadas, pois a
+atividade se concentrou em configuração.
 
 % ---------------------------------------------------------------------------
 \section{Medidas de Hardening implementadas}
 % ---------------------------------------------------------------------------
 
-\pendente{para cada medida efetivamente aplicada, registrar: problema ou
-risco relacionado, alteração realizada, justificativa, evidência e resultado
-esperado. Incluir somente medidas aplicadas.}
+As medidas foram aplicadas em 03/12/2026 com o script \texttt{hardening.sh}
+(Apêndice~D), executado a partir da conta administrativa \texttt{analista}.
+O script guardou uma cópia completa de \texttt{/etc} em
+\texttt{/root/hardening-backup-20261203-164619/} antes de qualquer
+alteração e validou a configuração do SSH com \texttt{sshd -t} antes de
+reiniciar o serviço. A Tabela~\ref{tab:medidas} relaciona cada medida ao
+achado que ela trata.
 
-\begin{longtable}{|p{1.3cm}|p{2.6cm}|p{3.8cm}|p{3.3cm}|p{3cm}|}
+\begin{longtable}{|P{1.5cm}|P{4.4cm}|P{4.2cm}|P{3.6cm}|}
+\caption{Medidas de \textit{Hardening} aplicadas}\label{tab:medidas}\\
 \hline
-\textbf{Achado} & \textbf{Risco} & \textbf{Alteração} & \textbf{Justificativa} & \textbf{Evidência} \\ \hline
-A01 & \pendente{} & & & \\ \hline
-A02 & \pendente{} & & & \\ \hline
+\textbf{Achado} & \textbf{Alteração realizada} & \textbf{Justificativa} & \textbf{Evidência} \\ \hline
+\endfirsthead
+\hline
+\textbf{Achado} & \textbf{Alteração realizada} & \textbf{Justificativa} & \textbf{Evidência} \\ \hline
+\endhead
+A01 & Remoção da linha \texttt{suporte} de \texttt{passwd}/\texttt{shadow} (o \texttt{userdel} recusa, pois há processos com UID 0) & Só o root pode ter UID 0 & \texttt{05\_contas.txt}: apenas \texttt{UID 0: root} \\ \hline
+A02 & \texttt{PermitRootLogin no}, \texttt{AllowUsers analista}, \texttt{MaxAuthTries 3}, \texttt{X11Forwarding no}, \texttt{LoginGraceTime 30}, \textit{banner}; senha do root bloqueada & Fecha o acesso remoto direto ao root & \texttt{04\_ssh.txt} (\texttt{sshd -T}) \\ \hline
+A03 & \texttt{config.php.bak} retirado da raiz web (guardado no backup) & Elimina o vazamento & \texttt{09\_config\_bak\_depois.txt}: \texttt{404} \\ \hline
+A04 & \texttt{chmod u-s} em \texttt{find} e \texttt{ntfs-3g} & Sem uso legítimo com SUID & \texttt{14\_suid.txt} \\ \hline
+A05 & \texttt{backup.sh} com dono \texttt{root} e modo 700; \texttt{/srv/backup} 750/640; \textit{homes} 750; \texttt{UMASK 027} & Ninguém além do root altera o que o root executa & \texttt{07\_permissoes.txt}: nenhum arquivo gravável por todos \\ \hline
+A06 & \texttt{estagiario} retirado do \texttt{sudo}; \texttt{/etc/sudoers.d/teste} removido & Menor privilégio & \texttt{06\_sudo.txt}: só \texttt{analista} no grupo \\ \hline
+A07 & \texttt{teste} removida; \texttt{estagiario} bloqueada, expirada e com shell \texttt{nologin}; senha de \texttt{deploy} bloqueada & Elimina contas ociosas, preservando arquivos para auditoria & \texttt{05\_contas.txt} \\ \hline
+A08 & \texttt{/etc/shadow} e \texttt{/etc/gshadow} com modo 640, \texttt{root:shadow}; chave do \texttt{deploy} 600 & Protege \textit{hashes} e chaves & \texttt{12\_sensiveis.txt} \\ \hline
+A09, A10 & \texttt{purge} de \texttt{vsftpd}, \texttt{telnetd}, \texttt{inetutils-inetd} e \texttt{rpcbind} (\texttt{rpcbind} mascarado); HTTPS habilitado no Apache & Remove protocolos em texto claro & \texttt{13\_protocolos.txt}; \texttt{07\_nmap\_depois.txt} \\ \hline
+A11 & UFW: \texttt{deny} na entrada; \texttt{limit 22/tcp}; \texttt{allow 80,443/tcp}; \textit{logging} ligado & Expõe só o necessário e limita conexões ao SSH & \texttt{03\_firewall.txt} \\ \hline
+A12 & \texttt{fail2ban} com \textit{jail} \texttt{sshd} (5 falhas em 10 min = 10 min de bloqueio) & Bloqueia ataques por dicionário & \texttt{09\_login.txt}: 192.168.56.1 banido \\ \hline
+A13 & \texttt{libpam-pwquality} (mínimo de 12 caracteres e 3 classes); \texttt{PASS\_MAX\_DAYS 90}, \texttt{PASS\_MIN\_DAYS 1}, \texttt{PASS\_WARN\_AGE 14}, aplicados também às contas ativas & Senhas fortes e renovadas & \texttt{08\_senhas.txt} \\ \hline
+A14 & \texttt{/etc/sysctl.d/99-hardening.conf} (sem \textit{forwarding}, sem \textit{redirects}, \texttt{rp\_filter=1}, ASLR=2, \texttt{kptr\_restrict}, \texttt{dmesg\_restrict}); módulos \texttt{dccp}, \texttt{sctp}, \texttt{rds} e \texttt{tipc} bloqueados & Evita roteamento, \textit{spoofing} e facilita a defesa contra \textit{exploits} & \texttt{10\_kernel.txt} \\ \hline
+A15 & \texttt{apt full-upgrade} (50 pacotes) e \texttt{unattended-upgrades} religado & Aplica as correções de segurança & \texttt{01\_atualizacoes.txt} \\ \hline
+A16 & \texttt{auditd} com regras para \texttt{passwd}, \texttt{shadow}, \texttt{sudoers}, \texttt{sshd\_config} e comandos executados como root; Apache com \texttt{ServerTokens Prod}, \texttt{ServerSignature Off}, sem listagem de diretório & Rastreabilidade e menos informação para o atacante & \texttt{11\_logs.txt}; cabeçalho \texttt{Server: Apache} \\ \hline
+Extras & \texttt{ctrl-alt-del.target} mascarado; \texttt{usb-storage} bloqueado; \textit{banner} legal em \texttt{/etc/issue}; ModemManager desativado & Itens do material de \textit{Hardening} da disciplina & \texttt{16\_extras.txt} \\ \hline
 \end{longtable}
+\fonte{elaborada pela equipe; arquivos citados em \texttt{evidencias/depois/}.}
+
+Duas decisões foram tomadas de forma consciente. O \textbf{Apache e o SSH
+foram mantidos}, porque representam os serviços que o servidor existe para
+oferecer. A \textbf{autenticação por senha no SSH foi mantida} para a conta
+administrativa, porque não há chaves distribuídas no laboratório; o risco
+foi mitigado por \texttt{AllowUsers}, \texttt{MaxAuthTries 3}, limite de
+conexões no UFW, \texttt{fail2ban} e política de senhas fortes.
 
 % ---------------------------------------------------------------------------
 \section{Validação e reanálise após Hardening}
 % ---------------------------------------------------------------------------
 
-\pendente{apresentar as evidências da reanálise: nova varredura nmap, nova
-execução do script de coleta (pasta evidencias/depois), saída do diff -r e,
-se usado, o Hardening index do Lynis antes e depois.}
+Para confirmar que as alterações persistem, a VM foi reinicializada e a
+coleta repetida (\texttt{evidencias/depois/}, 03/12/2026, 17:10 UTC, com o
+SSH ativo desde 17:10:29). Em seguida, os mesmos ataques do
+\textit{Pentest} foram executados novamente a partir de 192.168.56.1
+(Quadros~\ref{q:nmap-depois} e \ref{q:cred-depois}).
+
+\begin{quadro}[h]
+\caption{Nova varredura \texttt{nmap -sV -sC -p- -T4} em 03/12/2026, após o \textit{Hardening} (trecho)}
+\label{q:nmap-depois}
+\begin{lstlisting}
+Not shown: 65532 filtered ports
+PORT    STATE SERVICE  VERSION
+22/tcp  open  ssh      OpenSSH 10.2p1 Ubuntu 2ubuntu3.8 (Ubuntu Linux; protocol 2.0)
+80/tcp  open  http     Apache httpd 2.4.66 ((Ubuntu))
+443/tcp open  ssl/http Apache httpd 2.4.66 ((Ubuntu))
+| ssl-cert: Subject: commonName=ubuntu-lab
+\end{lstlisting}
+\fonte{\texttt{evidencias/pentest/07\_nmap\_depois.txt}.}
+\end{quadro}
+
+\begin{quadro}[h]
+\caption{Credenciais obtidas no T04, testadas novamente após o \textit{Hardening}}
+\label{q:cred-depois}
+\begin{lstlisting}
+root : toor        -> Acesso restrito a usuarios autorizados. ... Permission denied (publickey,password).
+suporte : suporte  -> Acesso restrito a usuarios autorizados. ... Permission denied (publickey,password).
+estagiario : 123456-> Acesso restrito a usuarios autorizados. ... Permission denied (publickey,password).
+teste : teste123   -> ssh: connect to host 192.168.56.10 port 22: Connection timed out
+deploy : Senha@2026-> ssh: connect to host 192.168.56.10 port 22: Connection timed out
+
+$ curl ftp://anonymous:anonymous@192.168.56.10/   -> Connection timed out after 8000 milliseconds
+$ curl -i http://192.168.56.10/config.php.bak      -> HTTP/1.1 404 Not Found
+\end{lstlisting}
+\fonte{\texttt{evidencias/pentest/08} a \texttt{10}.}
+\end{quadro}
+
+As três primeiras credenciais foram recusadas pelo SSH. Após essas falhas,
+as conexões seguintes deixaram de ser aceitas (\textit{timeout}): o limite
+de conexões do UFW e o \texttt{fail2ban} passaram a descartar os pacotes da
+máquina de análise, o que comprova a reação automática do servidor a
+tentativas repetidas. Por esse motivo, as contas \texttt{teste} e
+\texttt{deploy} não chegaram a ser recusadas pelo SSH; a coleta local
+confirma que \texttt{teste} não existe mais e que \texttt{deploy} está com a
+senha bloqueada e fora de \texttt{AllowUsers}.
+
+A política de senhas foi testada na prática ao trocar a senha da conta
+\texttt{analista}, que havia sido definida antes da política e, portanto,
+não precisava atendê-la (Quadro~\ref{q:pwquality}). O \texttt{pam\_pwquality}
+recusou senhas sem letra maiúscula, sem letra minúscula e uma senha
+previsível (teste de dicionário), e só aceitou uma senha que cumpria todos
+os requisitos. Essa troca também eliminou o último ponto fraco do item 8:
+a senha anterior do administrador, que era a única conta ainda com acesso
+por SSH.
+
+\begin{quadro}[h]
+\caption{Troca da senha do administrador com a política \texttt{pwquality} ativa, 03/12/2026 (as senhas digitadas não são exibidas)}
+\label{q:pwquality}
+\begin{lstlisting}
+$ sudo passwd analista
+BAD PASSWORD: The password contains less than 1 uppercase letters
+BAD PASSWORD: The password contains less than 1 uppercase letters
+BAD PASSWORD: The password contains less than 1 lowercase letters
+passwd: Have exhausted maximum number of retries for service
+$ sudo passwd analista
+BAD PASSWORD: The password fails the dictionary check - it is too simplistic/systematic
+passwd: a palavra-passe foi actualizada com sucesso
+\end{lstlisting}
+\fonte{\texttt{evidencias/depois/08b\_teste\_pwquality.txt}.}
+\end{quadro}
 
 \subsection{Comparativo antes e depois}
 
-\begin{longtable}{|p{3cm}|p{4cm}|p{4cm}|p{3cm}|}
+\begin{longtable}{|P{2.8cm}|P{4.1cm}|P{4.4cm}|P{2.3cm}|}
+\caption{Comparativo antes e depois do \textit{Hardening}}\label{tab:comparativo}\\
 \hline
 \textbf{Item avaliado} & \textbf{Antes do Hardening} & \textbf{Depois do Hardening} & \textbf{Status} \\ \hline
-Portas/serviços & \pendente{} & \pendente{} & \pendente{} \\ \hline
-Configurações & \pendente{} & \pendente{} & \pendente{} \\ \hline
-Contas/permissões & \pendente{} & \pendente{} & \pendente{} \\ \hline
-Firewall/rede & \pendente{} & \pendente{} & \pendente{} \\ \hline
-Lynis (Hardening index) & \pendente{} & \pendente{} & \pendente{} \\ \hline
-Outros achados & \pendente{} & \pendente{} & \pendente{} \\ \hline
+\endfirsthead
+\hline
+\textbf{Item avaliado} & \textbf{Antes do Hardening} & \textbf{Depois do Hardening} & \textbf{Status} \\ \hline
+\endhead
+Portas e serviços & 21, 22, 23, 80, 111 abertas; vsftpd, telnet, rpcbind e ModemManager ativos & 22, 80, 443; 65.532 portas filtradas; serviços inseguros removidos & Corrigido \\ \hline
+Configurações (SSH) & Root com senha, \texttt{MaxAuthTries 10}, X11 ligado & Root negado, só \texttt{analista}, \texttt{MaxAuthTries 3}, X11 desligado & Corrigido \\ \hline
+Contas e permissões & 2 contas UID 0; 4 credenciais fracas; \texttt{NOPASSWD}; \texttt{shadow} 644; SUID no \texttt{find}; script do root com modo 777 & 1 conta UID 0; contas indevidas removidas ou bloqueadas; \texttt{sudo} só para \texttt{analista}; \texttt{shadow} 640; sem SUID no \texttt{find}; sem arquivos graváveis por todos & Corrigido \\ \hline
+Firewall e rede & UFW inativo, tudo \texttt{ACCEPT}; \texttt{ip\_forward=1}; ASLR=0 & UFW ativo, \texttt{deny} na entrada; \textit{forwarding} e \textit{redirects} desligados; ASLR=2 & Corrigido \\ \hline
+Tentativas de login & Sem bloqueio pelo sistema (72 tentativas; só atraso do OpenSSH) & \texttt{fail2ban} + \texttt{ufw limit}; IP atacante bloqueado após 3 falhas & Corrigido \\ \hline
+Senhas & Sem \texttt{pwquality}; validade de 99999 dias & Mínimo de 12 caracteres e 3 classes; validade de 90 dias; senhas fracas e previsíveis recusadas no teste & Corrigido \\ \hline
+Atualizações & 53 pendentes, automáticas desligadas & 3 pendentes (\texttt{libdrm}, liberação gradual); automáticas ligadas & Mitigado \\ \hline
+Logs/auditoria & Só \texttt{rsyslog} & \texttt{auditd} com 11 regras; \textit{logging} do UFW & Corrigido \\ \hline
+Exposição de versão & \texttt{Apache/2.4.66 (Ubuntu)} & \texttt{Server: Apache}; o SSH ainda informa a versão & Mitigado \\ \hline
+Autenticação por senha no SSH & Ligada para todos & Ligada só para \texttt{analista} & Mitigado \\ \hline
+Lynis & Índice 61; 2 \textit{warnings}; 51 sugestões & Índice 76; 0 \textit{warnings}; 30 sugestões & Melhorou (+15) \\ \hline
 \end{longtable}
+\fonte{\texttt{evidencias/antes/}, \texttt{evidencias/depois/} e \texttt{diff\_antes\_depois.txt}.}
 
 Status possíveis: \textbf{corrigido}, \textbf{mitigado},
-\textbf{permaneceu} ou \textbf{não verificado}.
+\textbf{permaneceu} ou \textbf{não verificado}. O checklist da disciplina,
+preenchido item a item, está no Apêndice~B.
 
 % ---------------------------------------------------------------------------
 \section{Discussão dos resultados}
 % ---------------------------------------------------------------------------
 
-\pendente{analisar a diferença entre o cenário inicial e o final, a eficácia
-das medidas, os riscos que permaneceram, as limitações da atividade (tempo,
-falta de acesso à internet para atualizações, itens que não puderam ser
-testados) e o aprendizado da equipe.}
+O cenário inicial permitia chegar a root por cinco caminhos independentes:
+senha do root no SSH, conta \texttt{suporte} com UID 0, \texttt{sudo} sem
+senha da conta \texttt{teste}, SUID no \texttt{find} e, em potencial, o
+script gravável executado pelo cron. O caminho mais instrutivo foi a cadeia
+T03 $\rightarrow$ T05: nenhum dos elos é grave isoladamente para quem olha
+só um item do checklist (um arquivo esquecido no site, uma senha
+reaproveitada, um bit SUID), mas juntos eles levaram de um visitante anônimo
+a root em poucos comandos. Isso mostra por que o \textit{Hardening} precisa
+cobrir todos os itens, e não apenas os mais óbvios.
+
+Depois das medidas, todos os ataques reproduzidos falharam, a superfície
+exposta caiu de cinco para três portas (sendo uma delas a versão segura do
+HTTP) e o índice do Lynis subiu de 61 para 76, com os dois
+\textit{warnings} eliminados. A defesa também passou a reagir: na
+reanálise, o próprio IP da máquina de análise foi bloqueado após três
+falhas. Já no cenário inicial, o \texttt{PerSourcePenalties} do OpenSSH
+recente atrasou o ataque por dicionário. Isso confirma que versões
+atualizadas trazem proteções próprias, mas que elas não substituem a
+configuração: a senha do root caiu antes do bloqueio.
+
+\textbf{Riscos e pendências que permanecem.} (1) A autenticação por senha
+no SSH continua habilitada para o administrador; o ideal é usar chaves e
+definir \texttt{PasswordAuthentication no}. (2) O certificado HTTPS é
+autoassinado (\texttt{snakeoil}). (3) Restaram 3 atualizações em liberação
+gradual. (4) As 30 sugestões restantes do Lynis incluem senha no GRUB,
+partições separadas para \texttt{/home} e \texttt{/var}, verificação de
+integridade de arquivos (AIDE) e antimalware, que não foram aplicadas por
+exigirem reinstalação ou fugirem do escopo do checklist. (5) A conta
+\texttt{deploy} mantém o shell \texttt{/bin/bash}, embora esteja sem senha
+válida e fora de \texttt{AllowUsers}.
+
+\textbf{Problema encontrado na validação.} A coleta feita após a
+reinicialização mostrou \texttt{net.ipv4.conf.all.log\_martians = 0},
+embora o script tenha definido o valor 1. A causa é que o UFW reaplica, a
+cada inicialização, o próprio arquivo \texttt{/etc/ufw/sysctl.conf}, que vem
+com \texttt{log\_martians=0} e sobrescreve o \texttt{/etc/sysctl.d}. Antes
+da reinicialização o problema não aparecia, porque o item 10 havia sido
+aplicado depois do UFW. O \texttt{hardening.sh} foi corrigido para ajustar
+também o arquivo do UFW, e a correção foi aplicada na VM: após recarregar o
+UFW e também após uma nova reinicialização,
+\texttt{sysctl net.ipv4.conf.all.log\_martians} retornou 1. A lição é que a validação só é confiável depois de
+uma reinicialização. Da mesma forma, o primeiro ajuste do Apache não teve
+efeito porque o \texttt{security.conf} do Ubuntu era lido depois do arquivo
+da equipe; o problema foi percebido na nova varredura e corrigido com o
+arquivo \texttt{zz-hardening.conf}.
+
+\textbf{Limitações.} O cenário vulnerável foi construído pela própria
+equipe, o que garante a cobertura dos quinze itens, mas não substitui a
+análise de uma máquina desconhecida. A máquina de análise foi o próprio
+hospedeiro Windows, com ferramentas mais limitadas que uma distribuição de
+\textit{pentest}. Não houve exploração de vulnerabilidades de software
+(CVEs). O teste com a conta \texttt{deploy} após o \textit{Hardening} não
+chegou ao SSH porque o IP de origem já estava bloqueado.
 
 % ---------------------------------------------------------------------------
 \section{Conclusão}
 % ---------------------------------------------------------------------------
 
-\pendente{retomar os objetivos e sintetizar os principais resultados obtidos
--- quantos achados, quantos corrigidos e o ganho observado no comparativo.}
+Os objetivos foram atingidos. O reconhecimento identificou cinco serviços
+expostos, a análise registrou dezesseis achados (cinco críticos, seis altos,
+quatro médios e um baixo) e seis testes de intrusão comprovaram que era
+possível obter acesso de root a partir da rede sem nenhuma credencial
+inicial. As medidas de \textit{Hardening} trataram os dezesseis achados:
+catorze foram corrigidos e dois mitigados (A15 e A16). A reanálise, feita após
+reinicialização, mostrou que todos os ataques reproduzidos falharam e que o
+índice do Lynis subiu de 61 para 76, sem \textit{warnings}.
 
 A atividade evidenciou que \textit{Pentest} e \textit{Hardening} são práticas
 complementares: o primeiro fornece o diagnóstico que orienta o segundo, e a
-validação posterior comprova a efetividade das medidas aplicadas. Ressalta-se,
-contudo, que a segurança de um sistema não é um estado alcançado de forma
-definitiva, mas um processo contínuo. Novas vulnerabilidades são divulgadas
-com frequência, configurações sofrem alterações ao longo do uso e novos
-serviços podem ser instalados; por isso, as medidas aqui aplicadas precisam
-de manutenção, monitoramento e reavaliações periódicas, em consonância com o
-ciclo de melhoria contínua preconizado pela ABNT NBR ISO/IEC 27001
-(ABNT, 2022).
+validação posterior comprova a efetividade das medidas, inclusive revelando
+falhas da própria correção, como ocorreu com o \texttt{log\_martians} e o
+Apache. Ressalta-se, contudo, que a segurança de um sistema não é um estado
+alcançado de forma definitiva, mas um processo contínuo. Novas
+vulnerabilidades são divulgadas com frequência, configurações sofrem
+alterações ao longo do uso e novos serviços podem ser instalados; por isso,
+as medidas aqui aplicadas precisam de manutenção, monitoramento e
+reavaliações periódicas, em consonância com o ciclo de melhoria contínua
+preconizado pela ABNT NBR ISO/IEC 27001 (ABNT, 2022).
 
 % ---------------------------------------------------------------------------
 \section*{Referências}
@@ -380,38 +811,26 @@ ciclo de melhoria contínua preconizado pela ABNT NBR ISO/IEC 27001
 
 \begin{flushleft}
 \singlespacing
+\setlength{\parskip}{0.35cm}
 
 ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. \textbf{ABNT NBR ISO/IEC
 27001:2022}: segurança da informação, segurança cibernética e proteção à
 privacidade -- sistemas de gestão da segurança da informação -- requisitos.
 Rio de Janeiro: ABNT, 2022.
 
-ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. \textbf{ABNT NBR ISO/IEC
-27002:2022}: segurança da informação, segurança cibernética e proteção à
-privacidade -- controles de segurança da informação. Rio de Janeiro: ABNT,
-2022.
-
 CANONICAL. \textbf{Ubuntu Server documentation}. [S.l.], 2026. Disponível
-em: \url{https://ubuntu.com/server/docs}. Acesso em: 29 nov. 2026.
-
-CENTER FOR INTERNET SECURITY. \textbf{CIS Benchmarks}. East Greenbush, 2026.
-Disponível em: \url{https://www.cisecurity.org/cis-benchmarks}. Acesso em:
-29 nov. 2026.
+em: \url{https://ubuntu.com/server/docs}. Acesso em: 3 dez. 2026.
 
 CISOFY. \textbf{Lynis}: security auditing tool for Linux, macOS and
 UNIX-based systems. [S.l.], 2026. Disponível em:
-\url{https://cisofy.com/lynis/}. Acesso em: 29 nov. 2026.
+\url{https://cisofy.com/lynis/}. Acesso em: 3 dez. 2026.
 
 FAIL2BAN. \textbf{Fail2ban}: daemon to ban hosts that cause multiple
 authentication errors. [S.l.], 2026. Disponível em:
-\url{https://github.com/fail2ban/fail2ban}. Acesso em: 29 nov. 2026.
+\url{https://github.com/fail2ban/fail2ban}. Acesso em: 3 dez. 2026.
 
-LIMA, Felipe. \textbf{Pentest e Hardening em Linux}: orientações. [S.l.]:
+LIMA, Felipe. \textbf{Pentest e Hardening em Linux}: orientações. Aracaju:
 Universidade Tiradentes, 2026. Material de aula.
-
-THE LINUX KERNEL DOCUMENTATION. \textbf{IP Sysctl}. [S.l.], 2026.
-Disponível em: \url{https://docs.kernel.org/networking/ip-sysctl.html}.
-Acesso em: 29 nov. 2026.
 
 LYON, Gordon Fyodor. \textbf{Nmap Network Scanning}: the official Nmap
 project guide to network discovery and security scanning. Sunnyvale:
@@ -419,16 +838,20 @@ Insecure.Com LLC, 2009.
 
 OPENBSD. \textbf{sshd\_config(5)}: OpenSSH daemon configuration file.
 [S.l.], 2026. Disponível em: \url{https://man.openbsd.org/sshd_config}.
-Acesso em: 29 nov. 2026.
+Acesso em: 3 dez. 2026.
+
+SCARFONE, Karen; JANSEN, Wayne; TRACY, Miles. \textbf{Guide to General
+Server Security}. Gaithersburg: National Institute of Standards and
+Technology, 2008. (NIST Special Publication 800-123).
 
 SCARFONE, Karen; SOUPPAYA, Murugiah; CODY, Amanda; OREBAUGH, Angela.
 \textbf{Technical Guide to Information Security Testing and Assessment}.
 Gaithersburg: National Institute of Standards and Technology, 2008. (NIST
 Special Publication 800-115).
 
-SCARFONE, Karen; JANSEN, Wayne; TRACY, Miles. \textbf{Guide to General
-Server Security}. Gaithersburg: National Institute of Standards and
-Technology, 2008. (NIST Special Publication 800-123).
+THE LINUX KERNEL DOCUMENTATION. \textbf{IP Sysctl}. [S.l.], 2026.
+Disponível em: \url{https://docs.kernel.org/networking/ip-sysctl.html}.
+Acesso em: 3 dez. 2026.
 
 WEIDMAN, Georgia. \textbf{Testes de invasão}: uma introdução prática ao
 hacking. São Paulo: Novatec, 2014.
@@ -436,18 +859,116 @@ hacking. São Paulo: Novatec, 2014.
 \end{flushleft}
 \onehalfspacing
 
-\pendente{remover as referências que não forem citadas no texto final.}
-
 % ---------------------------------------------------------------------------
 \newpage
+\appendix
 \section*{Apêndice A -- Script de coleta de evidências}
 \addcontentsline{toc}{section}{Apêndice A -- Script de coleta de evidências}
 % ---------------------------------------------------------------------------
 
 Script utilizado para registrar o estado da máquina antes e depois do
-\textit{Hardening}. O script apenas lê informações do sistema e não altera
+\textit{Hardening}. Ele apenas lê informações do sistema e não altera
 nenhuma configuração.
 
 \lstinputlisting[language=bash]{../scripts/coleta.sh}
+
+% ---------------------------------------------------------------------------
+\newpage
+\section*{Apêndice B -- Checklist de verificação preenchido}
+\addcontentsline{toc}{section}{Apêndice B -- Checklist de verificação preenchido}
+% ---------------------------------------------------------------------------
+
+\noindent\textbf{Atividade prática -- Hardening em Linux: roteiro de verificação}\\
+\textbf{Equipe:} Daniel de Oliveira Mendonça Mota e Wilia Francisco da Silva\\
+\textbf{Integrantes:} Daniel de Oliveira Mendonça Mota; Wilia Francisco da Silva\\
+\textbf{Distribuição / versão:} Ubuntu Server 26.04.1 LTS (kernel 7.0.0-44) \quad \textbf{Data:} 03/12/2026
+
+\vspace{0.3cm}
+Nenhum item foi marcado como ``não se aplica'': o cenário continha falhas
+nos quinze itens, e todos foram verificados e corrigidos. Os arquivos da
+coluna ``Evidência'' estão em \texttt{evidencias/antes/} e
+\texttt{evidencias/depois/}.
+
+\begin{longtable}{|P{2.3cm}|P{3.7cm}|P{3.8cm}|P{2.3cm}|P{1.6cm}|}
+\hline
+\textbf{Item} & \textbf{Encontrado} & \textbf{Feito} & \textbf{Evidência} & \textbf{Status} \\ \hline
+\endfirsthead
+\hline
+\textbf{Item} & \textbf{Encontrado} & \textbf{Feito} & \textbf{Evidência} & \textbf{Status} \\ \hline
+\endhead
+1. Atualizações & 53 pendentes; automáticas desligadas & \texttt{full-upgrade}; \texttt{unattended-upgrades} ligado & \texttt{01\_*.txt} & Corrigido \\ \hline
+2. Serviços & vsftpd, inetd/telnet, rpcbind e ModemManager sem uso & Removidos ou desativados; mantidos Apache e SSH & \texttt{02\_*.txt} & Corrigido \\ \hline
+3. Firewall & UFW inativo, tudo \texttt{ACCEPT} & \texttt{deny} na entrada; \texttt{limit 22}; \texttt{allow 80,443} & \texttt{03\_*.txt} & Corrigido \\ \hline
+4. SSH & Root com senha; \texttt{MaxAuthTries 10}; X11 & Root negado; \texttt{AllowUsers analista}; \texttt{MaxAuthTries 3} & \texttt{04\_*.txt} & Corrigido \\ \hline
+5. Contas & \texttt{suporte} UID 0; \texttt{estagiario} e \texttt{teste} ativos & \texttt{suporte} e \texttt{teste} removidas; \texttt{estagiario} bloqueada & \texttt{05\_*.txt} & Corrigido \\ \hline
+6. Privilégios & \texttt{estagiario} no \texttt{sudo}; \texttt{teste} \texttt{NOPASSWD} & Só \texttt{analista} no \texttt{sudo}; regra removida & \texttt{06\_*.txt} & Corrigido \\ \hline
+7. Permissões & \texttt{backup.sh} e \texttt{/srv/backup} 777; \textit{homes} 755 & 700/750/640; \texttt{UMASK 027} & \texttt{07\_*.txt} & Corrigido \\ \hline
+8. Senhas & Sem \texttt{pwquality}; validade de 99999 dias; senhas fracas & \texttt{pwquality} (12 caracteres, 3 classes); validade de 90 dias; senha do administrador trocada & \texttt{08\_*.txt}, \texttt{08b\_*.txt} & Corrigido \\ \hline
+9. Login & Sem \texttt{fail2ban}/\texttt{faillock}; 72 tentativas sem bloqueio & \texttt{fail2ban} \textit{jail} \texttt{sshd} & \texttt{09\_*.txt} & Corrigido \\ \hline
+10. Rede/kernel & \textit{Forwarding}, \textit{redirects}, \textit{source route}, ASLR=0 & \texttt{99-hardening.conf}; protocolos raros bloqueados & \texttt{10\_*.txt} & Corrigido* \\ \hline
+11. Logs & Sem \texttt{auditd} & \texttt{auditd} com regras; \textit{log} do UFW & \texttt{11\_*.txt} & Corrigido \\ \hline
+12. Sensíveis & \texttt{shadow} 644; \texttt{config.php.bak} público; chave 644 & 640; arquivo retirado; chave 600; \textit{banner} & \texttt{12\_*.txt} & Corrigido \\ \hline
+13. Protocolos & FTP anônimo, Telnet, rpcbind, só HTTP & Removidos; HTTPS habilitado & \texttt{13\_*.txt} & Corrigido \\ \hline
+14. SUID/SGID & SUID em \texttt{find} e \texttt{ntfs-3g} & SUID removido; demais SUID são padrão do sistema & \texttt{14\_*.txt} & Corrigido \\ \hline
+15. Verificação final & -- & Reboot, nova coleta, \texttt{diff}, Lynis e \textit{Pentest} repetido & \texttt{diff\_antes\_depois.txt} & Verificado \\ \hline
+\end{longtable}
+
+\noindent {\footnotesize * \texttt{log\_martians} revertido pelo UFW após o
+reboot; causa identificada, script corrigido e valor 1 confirmado na VM após novo reboot (Seção~10).}
+
+\subsection*{Ao finalizar}
+
+\textbf{Principais problemas:} segunda conta com UID 0; login de root pelo
+SSH com senha fraca; senha de sistema exposta em arquivo público no servidor
+web; SUID no \texttt{find} e script gravável executado pelo root (escalada
+de privilégio); \texttt{/etc/shadow} legível; contas indevidas com
+\texttt{sudo}; FTP anônimo, Telnet e rpcbind; firewall desligado; nenhuma
+proteção contra tentativas de login.
+
+\textbf{Mudanças realizadas:} remoção e bloqueio de contas indevidas;
+\texttt{sudo} restrito ao administrador; SSH sem root e restrito a um
+usuário; UFW com política de negação; \texttt{fail2ban}; política de senhas
+com \texttt{pwquality} e validade; remoção de FTP, Telnet e rpcbind; HTTPS;
+correção de permissões e de SUID; \texttt{sysctl} seguro; \texttt{auditd};
+atualização do sistema e atualizações automáticas.
+
+\textbf{Problemas que permaneceram:} autenticação por senha no SSH (só para o
+administrador, mitigada); certificado HTTPS autoassinado; 3 atualizações em
+liberação gradual; versão do OpenSSH visível no \textit{banner}; 30
+sugestões do Lynis fora do escopo (senha no GRUB, partições separadas, AIDE,
+antimalware).
+
+\textbf{Conclusão:} a máquina passou de um estado em que qualquer pessoa na
+rede chegava a root sem credenciais para um estado em que todos os ataques
+reproduzidos falharam, com apenas SSH, HTTP e HTTPS expostos, e com o índice
+do Lynis subindo de 61 para 76, sem \textit{warnings}.
+
+% ---------------------------------------------------------------------------
+\newpage
+\section*{Apêndice C -- Script de criação do cenário vulnerável}
+\addcontentsline{toc}{section}{Apêndice C -- Script de criação do cenário vulnerável}
+% ---------------------------------------------------------------------------
+
+Script usado pela equipe para tornar a VM insegura de forma controlada,
+antes do \textit{Pentest}. As senhas fracas que aparecem nele são exclusivas
+do laboratório.
+
+\lstinputlisting[language=bash]{../scripts/cenario_vulneravel.sh}
+
+% ---------------------------------------------------------------------------
+\newpage
+\section*{Apêndice D -- Script de Hardening}
+\addcontentsline{toc}{section}{Apêndice D -- Script de Hardening}
+% ---------------------------------------------------------------------------
+
+\lstinputlisting[language=bash]{../scripts/hardening.sh}
+
+% ---------------------------------------------------------------------------
+\newpage
+\section*{Apêndice E -- Script do teste de senhas no SSH}
+\addcontentsline{toc}{section}{Apêndice E -- Script do teste de senhas no SSH}
+% ---------------------------------------------------------------------------
+
+\lstinputlisting{../scripts/brute_ssh.ps1}
 
 \end{document}
