@@ -64,6 +64,18 @@ sudo bash coleta.sh depois     # repete as mesmas verificacoes
 bash coleta.sh diff            # gera evidencias/diff_antes_depois.txt
 \end{lstlisting}
 
+\textbf{Antes de rodar os comandos dos itens (na VM):} abra um terminal de
+\texttt{root} com o comando abaixo. Ele pede a senha do \texttt{analista} e o
+\textit{prompt} passa de \texttt{analista@ubuntu-lab:\textasciitilde\$} para
+\texttt{root@ubuntu-lab:\textasciitilde\#}. Os comandos dos itens estão escritos sem
+\texttt{sudo} e vários só funcionam como \texttt{root}. Para sair, digite \texttt{exit}.
+\begin{lstlisting}
+sudo -i
+\end{lstlisting}
+Os dois blocos que usam \texttt{coleta.sh} (o de cima e o do item 15) rodam como
+\texttt{analista}, na pasta pessoal, \emph{fora} do terminal de \texttt{root}. As linhas
+marcadas ``Windows'' rodam no PowerShell da máquina de análise, não na VM.
+
 % ===========================================================================
 \itemck{1. Atualizações do sistema}{Verifique se existem pacotes desatualizados
 e aplique as correções de segurança disponíveis.}
